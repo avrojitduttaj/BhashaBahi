@@ -6,14 +6,22 @@ import { AppShell } from "./AppShell";
 
 interface SessionInfo {
   authenticated: boolean;
-  user?: { id: string; displayName: string };
+  demoAuthAllowed?: boolean;
+  user?: { id: string; displayName: string; email?: string };
   shop?: { id: string; name: string; role: string };
 }
 
 export function AuthenticatedPageShell({
   children,
 }: {
-  children: (session: { shopName: string; userName: string; shopId: string; refreshSession: () => void }) => React.ReactNode;
+  children: (session: {
+    shopName: string;
+    userName: string;
+    shopId: string;
+    role: string;
+    demoAuthAllowed: boolean;
+    refreshSession: () => void;
+  }) => React.ReactNode;
 }) {
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [loading, setLoading] = useState(true);
@@ -25,7 +33,7 @@ export function AuthenticatedPageShell({
       const data = (await res.json()) as SessionInfo;
       setSession(data);
     } catch {
-      setSession({ authenticated: false });
+      setSession({ authenticated: false, demoAuthAllowed: false });
     } finally {
       setLoading(false);
     }
@@ -46,7 +54,10 @@ export function AuthenticatedPageShell({
   if (!session?.authenticated || !session.shop || !session.user) {
     return (
       <div className="min-h-screen bg-[var(--bg)] text-[var(--foreground)] py-8">
-        <DemoSessionGate onAuthenticated={() => void loadSession()} />
+        <DemoSessionGate
+          demoAuthAllowed={Boolean(session?.demoAuthAllowed)}
+          onAuthenticated={() => void loadSession()}
+        />
       </div>
     );
   }
@@ -57,6 +68,8 @@ export function AuthenticatedPageShell({
         shopName: session.shop.name,
         userName: session.user.displayName,
         shopId: session.shop.id,
+        role: session.shop.role,
+        demoAuthAllowed: Boolean(session.demoAuthAllowed),
         refreshSession: () => void loadSession(),
       })}
     </AppShell>

@@ -178,6 +178,9 @@ export function parseVoiceTranscript(rawTranscript: string): ParsedCommand {
     const stopWords = new Set([
       "diye",
       "diya",
+      "becha",
+      "bechi",
+      "becho",
       "de",
       "do", // handled as qty if at start, stopword only after product
       "ka",
@@ -190,6 +193,13 @@ export function parseVoiceTranscript(rawTranscript: string): ParsedCommand {
       "dono",
       "teeno",
       "aur",
+      "udhaar",
+      "udhar",
+      "credit",
+      "banao",
+      "bill",
+      "record",
+      "karo",
     ]);
 
     for (let i = 0; i < tokens.length; i++) {
@@ -222,13 +232,14 @@ export function parseVoiceTranscript(rawTranscript: string): ParsedCommand {
     }
 
     const rawProductText = productTokens.join(" ").trim();
-    if (!rawProductText || quantity === null) {
+    if (!rawProductText) {
       continue;
     }
+    const effectiveQuantity = quantity ?? 1;
 
     let priceMeaning: "line_total" | "unit_price" | "catalogue" | "ambiguous" = "catalogue";
     if (fullClauseAmount !== undefined) {
-      if (quantity === 1) {
+      if (effectiveQuantity === 1) {
         priceMeaning = "line_total";
       } else if (/\b(total|dono|teeno|sab|milake|mila\s*ke|combined)\b/i.test(withoutCustomer)) {
         priceMeaning = "line_total";
@@ -242,7 +253,7 @@ export function parseVoiceTranscript(rawTranscript: string): ParsedCommand {
 
     items.push({
       rawProductText,
-      quantity,
+      quantity: effectiveQuantity,
       unit,
       spokenAmountPaise: fullClauseAmount,
       priceMeaning,

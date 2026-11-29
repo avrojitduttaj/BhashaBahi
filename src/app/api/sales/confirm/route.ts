@@ -1,10 +1,23 @@
 import { NextResponse } from "next/server";
+import { checkRateLimit, getClientIp, isSameOriginRequest } from "@/lib/auth/security";
 import { getServerSession } from "@/lib/auth/session";
 import { confirmSaleAtomic, SaleTransactionError } from "@/lib/db/shop-repo";
 import { resolveTenantContext, TenantAccessError } from "@/lib/db/tenant-router";
 import { ConfirmSaleRequestSchema } from "@/lib/validation/commands";
 
 export async function POST(req: Request) {
+  if (!isSameOriginRequest(req)) {
+    return NextResponse.json({ error: "Invalid request origin" }, { status: 403 });
+  }
+  const rate = checkRateLimit({
+    key: `sales_confirm:${getClientIp(req)}`,
+    maxRequests: 60,
+    windowMs: 60 * 1000,
+  });
+  if (!rate.allowed) {
+    return NextResponse.json({ error: "Too many requests. Please wait." }, { status: 429 });
+  }
+
   try {
     const session = await getServerSession();
     const ctx = await resolveTenantContext({

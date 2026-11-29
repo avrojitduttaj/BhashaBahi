@@ -1,168 +1,123 @@
 # BhashaBahi — Canonical Task Tracker (`TASKS.md`)
 
-Single source of truth for Round 2 implementation progress.
+Single source of truth for BhashaBahi security remediation and functional repair.
 Statuses: `TODO` | `IN_PROGRESS` | `BLOCKED` | `DONE`
 
 ---
 
-## Phase A — Discovery and Foundation
+## Phase 0 — Security Incident Containment
 
-### BB-001: Inspect repository, specifications, and environment
+### BB-SEC-001: Contain exposed PostgreSQL port and parameterize container credentials
 - **Status:** `DONE`
 - **Dependencies:** None
-- **Scope:** Inspect existing files, read `docs/PRD.md`, `docs/TECHSTACKS.md`, `docs/DESIGN.md`, `docs/SECURITY.md`, verify Node/npm/pnpm/Docker availability, and verify Wispr Flow official docs (`docs.wisprflow.ai`).
-- **Expected files:** `docs/IMPLEMENTATION_NOTES.md`, `TASKS.md`
-- **Acceptance criteria:** All 4 specs read; environment versions and Wispr Flow capabilities documented honestly.
-- **Verification commands:** `node -v; pnpm -v; docker --version`
-- **Actual results:** Node `v26.13.1`, npm `11.20.0`, pnpm `11.11.0`, Docker `29.9.2`, Docker Compose `v5.6.1` installed. Docker Desktop daemon currently not running in this Windows session.
-- **Notes / Blockers:** Repository started with only the 4 spec documents in `docs/`.
-
-### BB-002: Document architecture and implementation notes
-- **Status:** `DONE`
-- **Dependencies:** `BB-001`
-- **Scope:** Create `docs/IMPLEMENTATION_NOTES.md` and `docs/ARCHITECTURE.md` covering stack selection, Wispr Flow integration findings, database-per-shop routing, and command pipeline.
-- **Expected files:** `docs/IMPLEMENTATION_NOTES.md`, `docs/ARCHITECTURE.md`
-- **Acceptance criteria:** Accurate documentation of verified Wispr Flow API/dictation paths, DB-per-shop model, and Round 2 scope.
-- **Verification commands:** Review created files.
-- **Actual results:** Created `docs/IMPLEMENTATION_NOTES.md` and `docs/ARCHITECTURE.md`.
-- **Notes / Blockers:** None.
+- **Scope:** Remove public `5433:5432` port publishing from `docker-compose.yml`, isolate `postgres` on an `internal: true` Docker network, create loopback-only `docker-compose.dev.yml`, replace hardcoded `init-multi-db.sql` with env-driven `init-multi-db.sh`, update `.gitignore`, untrack `tsconfig.tsbuildinfo`, and stop exposed container.
+- **Expected files:** `docker-compose.yml`, `docker-compose.dev.yml`, `docker/postgres/init-multi-db.sh`, `.gitignore`, `.gitattributes`
+- **Acceptance criteria:** `docker compose config` shows no published `postgres` ports; `postgres` is only on `bhashabahi_internal`.
+- **Verification commands:** `docker compose down`, `docker compose config`
+- **Actual results:** Exposed container stopped; `init-multi-db.sql` removed; `tsconfig.tsbuildinfo` untracked.
+- **Notes / Blockers:** Git history commit `3d321eb` still contains dev-only placeholder strings (documented in `docs/RECTIFICATION_REPORT.md`).
 
 ---
 
-## Phase B — Reproducible Baseline & Design System
+## Phase 1 — Full Codebase Audit
 
-### BB-003: Initialize Next.js App Router + TypeScript + Tailwind + Vitest project
+### BB-AUD-001: Audit codebase and produce `docs/RECTIFICATION_REPORT.md`
 - **Status:** `DONE`
-- **Dependencies:** `BB-002`
-- **Scope:** Create `package.json`, `tsconfig.json` (strict), `next.config.ts`, `vitest.config.ts`, `.gitignore`, `.env.example`, and install dependencies.
-- **Expected files:** `package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `next.config.ts`, `vitest.config.ts`, `.env.example`, `.gitignore`
-- **Acceptance criteria:** `npm run typecheck` and `npm run build` run cleanly.
-- **Verification commands:** `npm run typecheck`, `npm run build`
-- **Actual results:** Passed (exit code 0).
-- **Notes / Blockers:** None.
-
-### BB-004: Implement design tokens, themes (Light/Dark/System), and responsive AppShell
-- **Status:** `DONE`
-- **Dependencies:** `BB-003`
-- **Scope:** Implement exact CSS variables from `docs/DESIGN.md` (Light & Dark), theme provider without FOUC, `AppShell` with desktop left sidebar and mobile bottom navigation (with text labels, no icon-only primary nav).
-- **Expected files:** `src/app/globals.css`, `src/app/layout.tsx`, `src/components/layout/AppShell.tsx`, `src/components/layout/ThemeProvider.tsx`
-- **Acceptance criteria:** Light/Dark/System themes toggle and persist; responsive layout with labelled mobile nav.
-- **Verification commands:** `npm run build`
-- **Actual results:** Built cleanly.
-- **Notes / Blockers:** Visual viewport check to be done in browser once Docker Desktop is started.
-
-### BB-005: Configure Docker Compose and secret-free PostgreSQL multi-DB initialization
-- **Status:** `DONE`
-- **Dependencies:** `BB-003`
-- **Scope:** Create `Dockerfile`, `docker-compose.yml`, `.dockerignore`, `pnpm-workspace.yaml`, and `docker/postgres/init-multi-db.sql` creating `bhashabahi_control`, `bhashabahi_shop_a`, `bhashabahi_shop_b` with isolated roles, plus automated migration and demo seed runner.
-- **Expected files:** `Dockerfile`, `docker-compose.yml`, `.dockerignore`, `pnpm-workspace.yaml`, `docker/postgres/init-multi-db.sql`, `src/lib/db/init.ts`
-- **Acceptance criteria:** `docker compose up` starts without a `.env` file or real API keys and loads the main screen.
-- **Verification commands:** `docker compose up --build -d`, `Invoke-WebRequest http://localhost:3000`
-- **Actual results:** `bhashabahi-postgres` healthy (`5433->5432`), `bhashabahi-app` running (`3000->3000`), `http://localhost:3000` returned HTTP `200`.
-- **Notes / Blockers:** None.
+- **Dependencies:** `BB-SEC-001`
+- **Scope:** Inspect every page, API route, DB repo, migration, auth module, Docker config, and test; document real state vs. prior claims.
+- **Expected files:** `docs/RECTIFICATION_REPORT.md`, `TASKS.md`
+- **Acceptance criteria:** Honest inventory of all security, workflow, and test gaps.
+- **Verification commands:** Manual inspection of all files in `src/`, `tests/`, `docker/`, and `docs/`.
+- **Actual results:** Completed; identified mocked integration tests, missing lint config, read-only stock/customer pages, missing overpayment guard, and production auth/secret fallbacks.
 
 ---
 
-## Phase C — Database-per-Shop Security & Core Bookkeeping
+## Phase 2 — Reliable Startup, Env Validation & Tooling
 
-### BB-006: Implement control-plane DB, secret provider, and per-shop tenant router
-- **Status:** `DONE`
-- **Dependencies:** `BB-003`
-- **Scope:** Control-plane schema, `SecretProvider`, `TenantRouter` (fail-closed, bounded pool per shop), and signed HTTP-only session auth.
-- **Expected files:** `src/lib/auth/session.ts`, `src/lib/db/control.ts`, `src/lib/db/secrets.ts`, `src/lib/db/tenant-router.ts`, `src/lib/db/migrations/control.sql`, `src/lib/db/migrations/shop.sql`
-- **Acceptance criteria:** Requests authenticate, verify membership & role, resolve shop DB via control plane + secret provider, and fail closed on unauthorized/missing config.
-- **Verification commands:** `npm run test`
-- **Actual results:** 7/7 tenant-isolation tests passed.
-- **Notes / Blockers:** None.
-
-### BB-007: Implement exact money, deterministic sale, stock, and ledger business logic
-- **Status:** `DONE`
-- **Dependencies:** `BB-003`
-- **Scope:** Integer-paise arithmetic, Zod command schemas, deterministic billing, payment allocation, stock movement rules, and customer khata balance calculation.
-- **Expected files:** `src/lib/money/paise.ts`, `src/lib/validation/commands.ts`, `src/lib/business/sale-calculator.ts`
-- **Acceptance criteria:** Sample sale calculates ₹300 total, ₹100 cash, ₹200 credit; ambiguous prices/products/customers trigger clarification; no float arithmetic.
-- **Verification commands:** `npm run test`
-- **Actual results:** Passed in `tests/unit/money-and-commands.test.ts`.
-- **Notes / Blockers:** None.
-
-### BB-008: Implement Hinglish/Hindi/English command interpreter and entity resolution
-- **Status:** `DONE`
-- **Dependencies:** `BB-007`
-- **Scope:** Deterministic Hinglish/Hindi/English parser + entity resolution against shop's persisted products and customers.
-- **Expected files:** `src/lib/commands/interpreter.ts`, `src/lib/commands/parser.ts`
-- **Acceptance criteria:** Parses sample command and detects ambiguity on `"Teen biscuit packet, 30 rupaye."`.
-- **Verification commands:** `npm run test`
-- **Actual results:** Passed (9/9 unit tests).
-- **Notes / Blockers:** None.
-
-### BB-009: Implement atomic, idempotent sale persistence and server API routes
-- **Status:** `DONE`
-- **Dependencies:** `BB-006`, `BB-007`, `BB-008`
-- **Scope:** API routes for auth session, interpret, confirm sale, dashboard, inventory, customers, transactions.
-- **Expected files:** `src/lib/db/shop-repo.ts`, `src/app/api/**`
-- **Acceptance criteria:** Confirmed sale atomically writes sale, items, payment, credit ledger, stock movements, and idempotency record.
-- **Verification commands:** `npm run typecheck`, `npm run build`
-- **Actual results:** Compiled and built cleanly.
-- **Notes / Blockers:** Live PostgreSQL transaction execution pending Docker Desktop startup.
+### BB-ENV-001: Startup environment validation, ESLint config, and `pnpm` script compatibility
+- **Status:** `IN_PROGRESS`
+- **Dependencies:** `BB-AUD-001`
+- **Scope:** Add `src/lib/config/env.ts` to fail closed in production when `SESSION_SECRET`, `CONTROL_DATABASE_URL`, or secret provider config is missing; add `eslint.config.mjs` so `pnpm lint` runs non-interactively; verify `.env.example`.
+- **Expected files:** `src/lib/config/env.ts`, `eslint.config.mjs`, `package.json`, `.env.example`
+- **Acceptance criteria:** `pnpm lint`, `pnpm typecheck`, and `pnpm build` succeed; production mode fails clearly on missing secrets.
+- **Verification commands:** `pnpm lint`, `pnpm typecheck`, `pnpm build`
+- **Actual results:** Pending implementation.
 
 ---
 
-## Phase D — Wispr Flow & Voice Counter UI
+## Phase 3 — Authentication & Database-per-Shop Isolation Hardening
 
-### BB-010: Implement Wispr Flow adapter, Web Speech fallback, and editable transcript
-- **Status:** `DONE`
-- **Dependencies:** `BB-004`, `BB-009`
-- **Scope:** `POST /api/voice/transcribe` (Wispr Flow REST API proxy using 16 kHz mono 16-bit PCM WAV), `GET /api/voice/status`, `wav-encoder.ts`, Web Speech API fallback, Wispr Flow desktop dictation, and editable transcript.
-- **Expected files:** `src/lib/voice/types.ts`, `src/lib/voice/wav-encoder.ts`, `src/app/api/voice/transcribe/route.ts`, `src/app/api/voice/status/route.ts`, `src/components/voice/VoiceCounterClient.tsx`
-- **Acceptance criteria:** Honest provider status badge; missing `WISPR_FLOW_API_KEY` never crashes app; transcript is editable before interpretation.
-- **Verification commands:** `npm run test`, `npm run build`
-- **Actual results:** WAV encoder unit test passed; routes built cleanly.
-- **Notes / Blockers:** Live Wispr Flow API call requires `WISPR_FLOW_API_KEY`.
-
-### BB-011: Implement Clarification, Editable Sale Preview, Confirmation, and Result UI
-- **Status:** `DONE`
-- **Dependencies:** `BB-010`
-- **Scope:** Real voice states, clarification prompts, editable sale preview, explicit Confirm/Edit/Cancel, and verified receipt result.
-- **Expected files:** `src/components/voice/VoiceCounterClient.tsx`, `src/app/voice/page.tsx`
-- **Acceptance criteria:** No DB mutation before Confirm; duplicate clicks prevented; success shown only after server commit.
-- **Verification commands:** `npm run build`
-- **Actual results:** Built cleanly.
-- **Notes / Blockers:** None.
+### BB-AUTH-001: Harden session auth, demo guard, rate limiting, CSRF/origin checks, and security headers
+- **Status:** `TODO`
+- **Dependencies:** `BB-ENV-001`
+- **Scope:** Require `ALLOW_DEMO_AUTH=true` (and non-production `APP_ENV`) for passwordless demo login; add credentialed login (`email` + `password`/`PIN` with `scrypt` verification) for standard auth; enforce `user.isActive` and `shop.status === 'active'`; fix `COOKIE_SECURE` handling; add rate limiting, origin validation, security headers, and Logout UI.
+- **Expected files:** `src/lib/auth/session.ts`, `src/lib/auth/security.ts`, `src/app/api/auth/session/route.ts`, `src/middleware.ts`, `next.config.ts`, `src/components/auth/DemoSessionGate.tsx`, `src/app/settings/page.tsx`
+- **Acceptance criteria:** Unauthenticated/cross-shop/inactive/revoked requests fail closed; production disables passwordless demo login; security headers present.
+- **Verification commands:** Unit, PostgreSQL integration, and E2E tests.
+- **Actual results:** Pending implementation.
 
 ---
 
-## Phase E — Persisted Dashboard, History, Stock, Khata & Security Docs
+## Phase 4 & 5 — Core Workflows & Financial Correctness
 
-### BB-012: Connect Today's Hisaab, Transactions, Stock, and Customers/Khata to persisted DB
-- **Status:** `DONE`
-- **Dependencies:** `BB-009`, `BB-004`
-- **Scope:** `src/app/page.tsx`, `src/app/transactions/page.tsx`, `src/app/stock/page.tsx`, `src/app/customers/page.tsx`, `src/app/settings/page.tsx`.
-- **Expected files:** All 5 page routes.
-- **Acceptance criteria:** Dashboard metrics distinguish Sales, Cash received, Credit created, Repayments, and Outstanding dues.
-- **Verification commands:** `npm run build`
-- **Actual results:** All 18 routes built cleanly.
-- **Notes / Blockers:** None.
+### BB-FUNC-001: Implement Inventory CRUD and Stock-In API + UI
+- **Status:** `TODO`
+- **Dependencies:** `BB-AUTH-001`
+- **Scope:** Add `POST /api/inventory` (create product), `PATCH /api/inventory/[id]` (edit product), `POST /api/inventory/stock-in` (atomic stock-in with `stock_movements`), and full interactive UI in `src/app/stock/page.tsx`.
+- **Expected files:** `src/app/api/inventory/route.ts`, `src/app/api/inventory/[id]/route.ts`, `src/app/api/inventory/stock-in/route.ts`, `src/lib/db/shop-repo.ts`, `src/app/stock/page.tsx`
+- **Acceptance criteria:** Products can be created/edited and stock-in recorded atomically; never misclassified as sales.
+- **Verification commands:** Integration + E2E tests.
+- **Actual results:** Pending implementation.
 
-### BB-013: Write automated unit, integration, and cross-shop tenant isolation tests
-- **Status:** `DONE`
-- **Dependencies:** `BB-009`, `BB-011`
-- **Scope:** Unit tests and two-shop tenant isolation tests.
-- **Expected files:** `tests/unit/money-and-commands.test.ts`, `tests/integration/tenant-isolation.test.ts`
-- **Acceptance criteria:** All tests pass; results recorded in `docs/TESTING.md`.
-- **Verification commands:** `npm run test`
-- **Actual results:** 16/16 tests passed.
-- **Notes / Blockers:** None.
+### BB-FUNC-002: Implement Customer Khata, Ledger View, and Repayment API + UI
+- **Status:** `TODO`
+- **Dependencies:** `BB-AUTH-001`
+- **Scope:** Add `POST /api/customers` (create customer), `GET /api/customers/[id]` (customer ledger), `POST /api/customers/[id]/repayments` (atomic repayment with overpayment rejection); fix `record_repayment` in `src/lib/assistant/services.ts` to reject amounts exceeding outstanding balance; build interactive UI in `src/app/customers/page.tsx`.
+- **Expected files:** `src/app/api/customers/route.ts`, `src/app/api/customers/[id]/route.ts`, `src/app/api/customers/[id]/repayments/route.ts`, `src/lib/assistant/services.ts`, `src/app/customers/page.tsx`
+- **Acceptance criteria:** Repayments reduce dues exactly once, never alter stock or sales totals, and reject invalid/excessive amounts.
+- **Verification commands:** Unit, integration, and E2E tests.
+- **Actual results:** Pending implementation.
+
+### BB-FUNC-003: Verify Transactions History, Dashboard, Voice Counter, and Universal Assistant
+- **Status:** `TODO`
+- **Dependencies:** `BB-FUNC-001`, `BB-FUNC-002`
+- **Scope:** Ensure `/transactions` shows both sales (including voided status) and repayments accurately; verify Voice Counter & UniversalVoiceAssistant end-to-end; ensure all UI controls have loading/disabled states and refresh persisted data.
+- **Expected files:** `src/app/transactions/page.tsx`, `src/app/api/transactions/route.ts`, `src/components/voice/VoiceCounterClient.tsx`, `src/components/voice/UniversalVoiceAssistant.tsx`
+- **Acceptance criteria:** Sample sale (`₹300 total, ₹100 cash, ₹200 credit`) persists atomically and updates dashboard, stock, khata, and history.
+- **Verification commands:** E2E tests + manual viewport check.
+- **Actual results:** Pending implementation.
 
 ---
 
-## Phase F — Submission Readiness & Documentation
+## Phase 8 & 9 — Real PostgreSQL Integration, E2E, and Docker Verification
 
-### BB-014: Complete security docs, README, TESTING.md, and pitch deck / demo script
-- **Status:** `DONE`
-- **Dependencies:** `BB-012`, `BB-013`
-- **Scope:** `README.md`, `docs/DATA_ISOLATION.md`, `docs/ENVIRONMENT_AND_SECRETS.md`, `docs/THREAT_MODEL.md`, `docs/TESTING.md`, `docs/DEMO_SCRIPT.md`, `docs/PITCH_DECK.md`.
-- **Expected files:** All listed documentation files.
-- **Acceptance criteria:** Docs reflect actual implemented behavior; typecheck, tests, and build pass.
-- **Verification commands:** `npm run typecheck`, `npm run test`, `npm run build`
-- **Actual results:** All passed.
-- **Notes / Blockers:** User to start Docker Desktop for `docker compose up --build`, record the 3-minute YouTube demo using `docs/DEMO_SCRIPT.md`, export `docs/PITCH_DECK.md` to PDF, and push to a public GitHub repository.
+### BB-TEST-001: Real PostgreSQL integration & two-shop isolation tests
+- **Status:** `TODO`
+- **Dependencies:** `BB-FUNC-003`
+- **Scope:** Add real PostgreSQL integration tests running against `bhashabahi_control`, `bhashabahi_shop_a`, and `bhashabahi_shop_b` (clean migration/seed, sale persistence, rollback on failure, idempotency, concurrent stock race, repayment reconciliation, stock-in, cross-shop denial, credential isolation).
+- **Expected files:** `tests/integration/postgres-e2e.test.ts`, `tests/integration/tenant-isolation.test.ts`, `tests/unit/money-and-commands.test.ts`
+- **Acceptance criteria:** All unit and real PostgreSQL integration tests pass.
+- **Verification commands:** `pnpm test`, `pnpm test:integration`
+- **Actual results:** Pending implementation.
+
+### BB-TEST-002: Playwright browser end-to-end tests & Docker Compose verification
+- **Status:** `TODO`
+- **Dependencies:** `BB-TEST-001`
+- **Scope:** Add Playwright E2E suite covering login, dashboard, sale recording/editing/confirmation, repayment, inventory/stock-in, persistence across navigation, and two-shop isolation; verify `docker compose up --build` with no `.env` file.
+- **Expected files:** `e2e/bhashabahi.spec.ts`, `playwright.config.ts`
+- **Acceptance criteria:** `docker compose up --build` healthy, Playwright E2E passes, `typecheck`/`lint`/`build` pass.
+- **Verification commands:** `docker compose up --build -d`, `pnpm test:e2e`, `pnpm typecheck`, `pnpm lint`, `pnpm build`
+- **Actual results:** Pending implementation.
+
+---
+
+## Phase 10 — Documentation & Final Delivery
+
+### BB-DOC-001: Update all required documentation truthfully
+- **Status:** `TODO`
+- **Dependencies:** `BB-TEST-002`
+- **Scope:** Update `README.md`, `TASKS.md`, `docs/SECURITY.md`, `docs/DATA_ISOLATION.md`, `docs/ENVIRONMENT_AND_SECRETS.md`, `docs/THREAT_MODEL.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_NOTES.md` with exact verified commands and results.
+- **Expected files:** Listed docs and `README.md`
+- **Acceptance criteria:** Zero fabricated claims; every command and test result matches actual execution.
+- **Verification commands:** Review all deliverables.
+- **Actual results:** Pending.

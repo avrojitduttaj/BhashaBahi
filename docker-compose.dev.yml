@@ -1,0 +1,10 @@
+# Development-only override for running host-side integration tests or `pnpm db:init`
+# Usage: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres
+# SECURITY: Binds strictly to loopback (127.0.0.1), never 0.0.0.0.
+services:
+  postgres:
+    networks:
+      - bhashabahi_internal
+      - bhashabahi_edge
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"

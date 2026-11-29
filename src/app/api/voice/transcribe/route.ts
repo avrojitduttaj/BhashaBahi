@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { checkRateLimit, getClientIp, isSameOriginRequest } from "@/lib/auth/security";
 import { getServerSession } from "@/lib/auth/session";
 import { resolveTenantContext, TenantAccessError } from "@/lib/db/tenant-router";
 
@@ -9,6 +10,18 @@ const TranscribeRequestSchema = z.object({
 });
 
 export async function POST(req: Request) {
+  if (!isSameOriginRequest(req)) {
+    return NextResponse.json({ error: "Invalid request origin" }, { status: 403 });
+  }
+  const rate = checkRateLimit({
+    key: `voice_transcribe:${getClientIp(req)}`,
+    maxRequests: 30,
+    windowMs: 60 * 1000,
+  });
+  if (!rate.allowed) {
+    return NextResponse.json({ error: "Too many transcription requests." }, { status: 429 });
+  }
+
   try {
     const session = await getServerSession();
     await resolveTenantContext({

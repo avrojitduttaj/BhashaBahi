@@ -427,3 +427,487 @@ export async function confirmSaleAtomic(
     client.release();
   }
 }
+
+export async function createProductAtomic(
+  pool: Pool,
+  userId: string,
+  input: {
+    name: string;
+    unit: string;
+    sellingPricePaise: number | null;
+    openingStock: number;
+    lowStockThreshold: number;
+  }
+): Promise<ProductRecord> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const norm = input.name.trim().toLowerCase();
+    const dup = await client.query(
+      `SELECT id FROM products WHERE normalized_name = $1 AND is_active = TRUE LIMIT 1`,
+      [norm]
+    );
+    if (dup.rows[0]) {
+      throw new SaleTransactionError(`Product "${input.name.trim()}" already exists`, 409, "DUPLICATE_PRODUCT");
+    }
+
+    const id = `prod_${crypto.randomUUID().slice(0, 12)}`;
+    const price = input.sellingPricePaise === null ? null : assertValidPaise(input.sellingPricePaise, "selling price");
+    await client.query(
+      `INSERT INTO products (id, name, normalized_name, aliases, unit, selling_price_paise, stock_quantity, low_stock_threshold)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [id, input.name.trim(), norm, [norm], input.unit.trim(), price, input.openingStock, input.lowStockThreshold]
+    );
+
+    if (input.openingStock > 0) {
+      await client.query(
+        `INSERT INTO stock_movements (id, product_id, movement_type, quantity_delta, source_transaction_id, created_by_user_id)
+         VALUES ($1, $2, 'stock_in', $3, $4, $5)`,
+        [`stk_${crypto.randomUUID()}`, id, input.openingStock, `opening_${id}`, userId]
+      );
+    }
+
+    await client.query(
+      `INSERT INTO shop_audit_logs (actor_user_id, action, target_id, outcome)
+       VALUES ($1, 'create_product', $2, 'committed')`,
+      [userId, id]
+    );
+
+    await client.query("COMMIT");
+    return {
+      id,
+      name: input.name.trim(),
+      normalizedName: norm,
+      aliases: [norm],
+      unit: input.unit.trim(),
+      sellingPricePaise: price,
+      stockQuantity: input.openingStock,
+      lowStockThreshold: input.lowStockThreshold,
+      isActive: true,
+    };
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function updateProductAtomic(
+  pool: Pool,
+  userId: string,
+  productId: string,
+  input: {
+    name?: string;
+    unit?: string;
+    sellingPricePaise?: number | null;
+    lowStockThreshold?: number;
+  }
+): Promise<ProductRecord> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const existingRes = await client.query(
+      `SELECT id, name, normalized_name, aliases, unit, selling_price_paise, stock_quantity, low_stock_threshold, is_active
+       FROM products WHERE id = $1 AND is_active = TRUE FOR UPDATE`,
+      [productId]
+    );
+    const existing = existingRes.rows[0];
+    if (!existing) {
+      throw new SaleTransactionError("Product not found", 404, "PRODUCT_NOT_FOUND");
+    }
+
+    const nextName = input.name !== undefined ? input.name.trim() : (existing.name as string);
+    const nextNorm = nextName.toLowerCase();
+    const nextUnit = input.unit !== undefined ? input.unit.trim() : (existing.unit as string);
+    const nextPrice =
+      input.sellingPricePaise === undefined
+        ? (existing.selling_price_paise as number | null)
+        : input.sellingPricePaise === null
+          ? null
+          : assertValidPaise(input.sellingPricePaise, "selling price");
+    const nextThreshold =
+      input.lowStockThreshold !== undefined ? input.lowStockThreshold : Number(existing.low_stock_threshold);
+
+    await client.query(
+      `UPDATE products
+       SET name = $1, normalized_name = $2, unit = $3, selling_price_paise = $4, low_stock_threshold = $5, updated_at = NOW()
+       WHERE id = $6`,
+      [nextName, nextNorm, nextUnit, nextPrice, nextThreshold, productId]
+    );
+
+    await client.query(
+      `INSERT INTO shop_audit_logs (actor_user_id, action, target_id, outcome)
+       VALUES ($1, 'update_product', $2, 'committed')`,
+      [userId, productId]
+    );
+
+    await client.query("COMMIT");
+    return {
+      id: existing.id,
+      name: nextName,
+      normalizedName: nextNorm,
+      aliases: existing.aliases ?? [],
+      unit: nextUnit,
+      sellingPricePaise: nextPrice,
+      stockQuantity: Number(existing.stock_quantity),
+      lowStockThreshold: nextThreshold,
+      isActive: true,
+    };
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function recordStockInAtomic(
+  pool: Pool,
+  userId: string,
+  input: {
+    idempotencyKey: string;
+    productId: string;
+    quantity: number;
+    note?: string;
+  }
+): Promise<{
+  movementId: string;
+  productId: string;
+  productName: string;
+  unit: string;
+  quantityAdded: number;
+  newStockQuantity: number;
+  idempotentReplay: boolean;
+}> {
+  const client = await pool.connect();
+  const reqHash = crypto.createHash("sha256").update(JSON.stringify(input)).digest("hex");
+
+  try {
+    await client.query("BEGIN");
+
+    const idem = await client.query(
+      `SELECT request_hash, response_json FROM idempotency_records WHERE idempotency_key = $1 FOR UPDATE`,
+      [input.idempotencyKey]
+    );
+    if (idem.rows[0]) {
+      if (idem.rows[0].request_hash !== reqHash) {
+        throw new SaleTransactionError("Idempotency conflict", 409, "IDEMPOTENCY_CONFLICT");
+      }
+      await client.query("COMMIT");
+      return {
+        ...(idem.rows[0].response_json as {
+          movementId: string;
+          productId: string;
+          productName: string;
+          unit: string;
+          quantityAdded: number;
+          newStockQuantity: number;
+        }),
+        idempotentReplay: true,
+      };
+    }
+
+    const prodRes = await client.query(
+      `SELECT id, name, unit, stock_quantity, is_active FROM products WHERE id = $1 FOR UPDATE`,
+      [input.productId]
+    );
+    const prod = prodRes.rows[0];
+    if (!prod || !prod.is_active) {
+      throw new SaleTransactionError("Product not found", 404, "PRODUCT_NOT_FOUND");
+    }
+
+    const nextStock = Number(prod.stock_quantity) + input.quantity;
+    await client.query(`UPDATE products SET stock_quantity = $1, updated_at = NOW() WHERE id = $2`, [
+      nextStock,
+      prod.id,
+    ]);
+
+    const movementId = `stk_${crypto.randomUUID()}`;
+    const sourceRef = input.note?.trim() ? `stockin:${input.note.trim().slice(0, 60)}` : `stockin:${movementId}`;
+    await client.query(
+      `INSERT INTO stock_movements (id, product_id, movement_type, quantity_delta, source_transaction_id, created_by_user_id)
+       VALUES ($1, $2, 'stock_in', $3, $4, $5)`,
+      [movementId, prod.id, input.quantity, sourceRef, userId]
+    );
+
+    await client.query(
+      `INSERT INTO shop_audit_logs (actor_user_id, action, target_id, outcome)
+       VALUES ($1, 'stock_in', $2, 'committed')`,
+      [userId, movementId]
+    );
+
+    const result = {
+      movementId,
+      productId: prod.id as string,
+      productName: prod.name as string,
+      unit: prod.unit as string,
+      quantityAdded: input.quantity,
+      newStockQuantity: nextStock,
+      idempotentReplay: false,
+    };
+
+    await client.query(
+      `INSERT INTO idempotency_records (idempotency_key, operation, request_hash, response_json)
+       VALUES ($1, 'stock_in', $2, $3::jsonb)`,
+      [input.idempotencyKey, reqHash, JSON.stringify(result)]
+    );
+
+    await client.query("COMMIT");
+    return result;
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function listStockMovements(pool: Pool, limit = 20) {
+  const res = await pool.query(
+    `SELECT m.id, m.product_id, p.name AS product_name, p.unit, m.movement_type, m.quantity_delta, m.source_transaction_id, m.created_at
+     FROM stock_movements m
+     JOIN products p ON p.id = m.product_id
+     ORDER BY m.created_at DESC
+     LIMIT $1`,
+    [limit]
+  );
+  return res.rows.map((r) => ({
+    id: r.id as string,
+    productId: r.product_id as string,
+    productName: r.product_name as string,
+    unit: r.unit as string,
+    movementType: r.movement_type as string,
+    quantityDelta: Number(r.quantity_delta),
+    sourceTransactionId: r.source_transaction_id as string,
+    createdAt: new Date(r.created_at).toISOString(),
+  }));
+}
+
+export async function createCustomerAtomic(
+  pool: Pool,
+  userId: string,
+  input: { name: string; phone: string | null }
+): Promise<CustomerRecord> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const norm = input.name.trim().toLowerCase();
+    const dup = await client.query(`SELECT id FROM customers WHERE normalized_name = $1 LIMIT 1`, [norm]);
+    if (dup.rows[0]) {
+      throw new SaleTransactionError(`Customer "${input.name.trim()}" already exists`, 409, "DUPLICATE_CUSTOMER");
+    }
+
+    const id = `cust_${crypto.randomUUID().slice(0, 12)}`;
+    await client.query(
+      `INSERT INTO customers (id, name, normalized_name, phone) VALUES ($1, $2, $3, $4)`,
+      [id, input.name.trim(), norm, input.phone?.trim() || null]
+    );
+
+    await client.query(
+      `INSERT INTO shop_audit_logs (actor_user_id, action, target_id, outcome)
+       VALUES ($1, 'create_customer', $2, 'committed')`,
+      [userId, id]
+    );
+
+    await client.query("COMMIT");
+    return {
+      id,
+      name: input.name.trim(),
+      normalizedName: norm,
+      phone: input.phone?.trim() || null,
+      outstandingBalancePaise: 0,
+    };
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function getCustomerLedger(pool: Pool, customerId: string) {
+  const custRes = await pool.query(
+    `SELECT c.id, c.name, c.normalized_name, c.phone,
+            COALESCE(SUM(l.amount_paise), 0)::INTEGER AS outstanding_balance_paise
+     FROM customers c
+     LEFT JOIN credit_ledger_entries l ON l.customer_id = c.id
+     WHERE c.id = $1
+     GROUP BY c.id, c.name, c.normalized_name, c.phone`,
+    [customerId]
+  );
+  const c = custRes.rows[0];
+  if (!c) return null;
+
+  const ledgerRes = await pool.query(
+    `SELECT id, sale_id, entry_type, amount_paise, note, created_at
+     FROM credit_ledger_entries
+     WHERE customer_id = $1
+     ORDER BY created_at DESC
+     LIMIT 30`,
+    [customerId]
+  );
+
+  return {
+    customer: {
+      id: c.id as string,
+      name: c.name as string,
+      normalizedName: c.normalized_name as string,
+      phone: (c.phone as string | null) ?? null,
+      outstandingBalancePaise: Number(c.outstanding_balance_paise ?? 0),
+    },
+    entries: ledgerRes.rows.map((r) => ({
+      id: r.id as string,
+      saleId: (r.sale_id as string | null) ?? null,
+      entryType: r.entry_type as "credit_sale" | "repayment",
+      amountPaise: Number(r.amount_paise),
+      note: (r.note as string | null) ?? null,
+      createdAt: new Date(r.created_at).toISOString(),
+    })),
+  };
+}
+
+export async function recordRepaymentAtomic(
+  pool: Pool,
+  userId: string,
+  input: {
+    idempotencyKey: string;
+    customerId: string;
+    amountPaise: number;
+    note?: string;
+  }
+): Promise<{
+  paymentId: string;
+  customerId: string;
+  customerName: string;
+  amountPaise: number;
+  remainingBalancePaise: number;
+  idempotentReplay: boolean;
+}> {
+  const client = await pool.connect();
+  const reqHash = crypto.createHash("sha256").update(JSON.stringify(input)).digest("hex");
+
+  try {
+    await client.query("BEGIN");
+
+    const idem = await client.query(
+      `SELECT request_hash, response_json FROM idempotency_records WHERE idempotency_key = $1 FOR UPDATE`,
+      [input.idempotencyKey]
+    );
+    if (idem.rows[0]) {
+      if (idem.rows[0].request_hash !== reqHash) {
+        throw new SaleTransactionError("Idempotency conflict", 409, "IDEMPOTENCY_CONFLICT");
+      }
+      await client.query("COMMIT");
+      return {
+        ...(idem.rows[0].response_json as {
+          paymentId: string;
+          customerId: string;
+          customerName: string;
+          amountPaise: number;
+          remainingBalancePaise: number;
+        }),
+        idempotentReplay: true,
+      };
+    }
+
+    const custRes = await client.query(`SELECT id, name FROM customers WHERE id = $1 FOR UPDATE`, [
+      input.customerId,
+    ]);
+    const cust = custRes.rows[0];
+    if (!cust) {
+      throw new SaleTransactionError("Customer not found in this shop", 404, "CUSTOMER_NOT_FOUND");
+    }
+
+    const amountPaise = assertValidPaise(input.amountPaise, "repayment amount");
+    if (amountPaise <= 0) {
+      throw new SaleTransactionError("Repayment amount must be greater than zero", 400, "INVALID_REPAYMENT_AMOUNT");
+    }
+
+    const balRes = await client.query(
+      `SELECT COALESCE(SUM(amount_paise), 0)::INTEGER AS bal FROM credit_ledger_entries WHERE customer_id = $1`,
+      [cust.id]
+    );
+    const currentBalance = Number(balRes.rows[0]?.bal ?? 0);
+
+    if (currentBalance <= 0) {
+      throw new SaleTransactionError(
+        `${cust.name} has no outstanding udhaar balance to repay`,
+        400,
+        "NO_OUTSTANDING_BALANCE"
+      );
+    }
+    if (amountPaise > currentBalance) {
+      throw new SaleTransactionError(
+        `Repayment exceeds outstanding balance for ${cust.name}`,
+        400,
+        "EXCESSIVE_REPAYMENT"
+      );
+    }
+
+    const paymentId = `pay_${crypto.randomUUID()}`;
+    const ledgerId = `led_${crypto.randomUUID()}`;
+
+    await client.query(
+      `INSERT INTO payments (id, sale_id, customer_id, payment_type, amount_paise, created_by_user_id)
+       VALUES ($1, NULL, $2, 'credit_repayment', $3, $4)`,
+      [paymentId, cust.id, amountPaise, userId]
+    );
+
+    await client.query(
+      `INSERT INTO credit_ledger_entries (id, customer_id, sale_id, entry_type, amount_paise, note, created_by_user_id)
+       VALUES ($1, $2, NULL, 'repayment', $3, $4, $5)`,
+      [ledgerId, cust.id, -amountPaise, input.note?.trim() || "Customer repayment", userId]
+    );
+
+    const remainingBalancePaise = currentBalance - amountPaise;
+
+    await client.query(
+      `INSERT INTO shop_audit_logs (actor_user_id, action, target_id, outcome)
+       VALUES ($1, 'record_repayment', $2, 'committed')`,
+      [userId, paymentId]
+    );
+
+    const result = {
+      paymentId,
+      customerId: cust.id as string,
+      customerName: cust.name as string,
+      amountPaise,
+      remainingBalancePaise,
+      idempotentReplay: false,
+    };
+
+    await client.query(
+      `INSERT INTO idempotency_records (idempotency_key, operation, request_hash, response_json)
+       VALUES ($1, 'record_repayment', $2, $3::jsonb)`,
+      [input.idempotencyKey, reqHash, JSON.stringify(result)]
+    );
+
+    await client.query("COMMIT");
+    return result;
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function listRepayments(pool: Pool, limit = 25) {
+  const res = await pool.query(
+    `SELECT p.id, p.customer_id, c.name AS customer_name, p.amount_paise, p.created_at
+     FROM payments p
+     LEFT JOIN customers c ON c.id = p.customer_id
+     WHERE p.payment_type = 'credit_repayment'
+     ORDER BY p.created_at DESC
+     LIMIT $1`,
+    [limit]
+  );
+  return res.rows.map((r) => ({
+    id: r.id as string,
+    customerId: (r.customer_id as string | null) ?? null,
+    customerName: (r.customer_name as string | null) ?? "Customer",
+    amountPaise: Number(r.amount_paise),
+    createdAt: new Date(r.created_at).toISOString(),
+  }));
+}

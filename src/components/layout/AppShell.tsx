@@ -12,6 +12,7 @@ import {
   Settings,
   Users,
 } from "lucide-react";
+import { UniversalVoiceAssistant } from "@/components/voice/UniversalVoiceAssistant";
 
 const NAV_ITEMS = [
   { href: "/", label: "Today's Hisaab", shortLabel: "Hisaab", icon: Home },
@@ -134,6 +135,9 @@ export function AppShell({
           );
         })}
       </nav>
+
+      {/* Global Universal Voice Assistant accessible from every screen */}
+      <UniversalVoiceAssistant />
     </div>
   );
 }

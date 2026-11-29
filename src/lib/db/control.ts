@@ -1,13 +1,18 @@
 import { Pool } from "pg";
+import { isProductionDeployment } from "@/lib/config/env";
 import type { ControlShop, ControlUser, ShopDbAssignment, ShopMembership, ShopRole } from "./types";
 
 let controlPool: Pool | null = null;
 
 export function getControlDatabaseUrl(): string {
-  const url =
-    process.env.CONTROL_DATABASE_URL ??
-    "postgresql://control_user:control_dev_pass@localhost:5432/bhashabahi_control";
-  return url;
+  const url = process.env.CONTROL_DATABASE_URL?.trim();
+  if (url && url.startsWith("postgres")) {
+    return url;
+  }
+  if (isProductionDeployment()) {
+    throw new Error("CONTROL_DATABASE_URL must be configured in production.");
+  }
+  return "postgresql://control_user:control_local_dev_pass@localhost:5433/bhashabahi_control";
 }
 
 export function getControlPool(): Pool {
@@ -21,8 +26,13 @@ export function getControlPool(): Pool {
   return controlPool;
 }
 
+export interface ControlUserWithPassword extends ControlUser {
+  passwordHash: string | null;
+}
+
 export interface ControlPlaneStore {
   getUserById(userId: string): Promise<ControlUser | null>;
+  getUserWithPasswordByEmail?(email: string): Promise<ControlUserWithPassword | null>;
   getShopById(shopId: string): Promise<ControlShop | null>;
   getMembership(userId: string, shopId: string): Promise<ShopMembership | null>;
   getShopDbAssignment(shopId: string): Promise<ShopDbAssignment | null>;
@@ -49,6 +59,22 @@ export class PostgresControlPlaneStore implements ControlPlaneStore {
       id: row.id,
       email: row.email,
       displayName: row.display_name,
+      isActive: row.is_active,
+    };
+  }
+
+  async getUserWithPasswordByEmail(email: string): Promise<ControlUserWithPassword | null> {
+    const res = await getControlPool().query(
+      `SELECT id, email, display_name, password_hash, is_active FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1`,
+      [email.trim()]
+    );
+    const row = res.rows[0];
+    if (!row) return null;
+    return {
+      id: row.id,
+      email: row.email,
+      displayName: row.display_name,
+      passwordHash: row.password_hash ?? null,
       isActive: row.is_active,
     };
   }

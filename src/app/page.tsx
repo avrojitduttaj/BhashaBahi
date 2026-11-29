@@ -32,6 +32,9 @@ function DashboardContent({ shopName }: { shopName: string }) {
 
   useEffect(() => {
     void loadDashboard();
+    const onUpdated = () => void loadDashboard();
+    window.addEventListener("bhashabahi:data-updated", onUpdated);
+    return () => window.removeEventListener("bhashabahi:data-updated", onUpdated);
   }, [loadDashboard]);
 
   const todayStr = new Date().toLocaleDateString("en-IN", {

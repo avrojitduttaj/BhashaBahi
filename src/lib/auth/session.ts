@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
+import { isProductionDeployment } from "@/lib/config/env";
 
 export const SESSION_COOKIE_NAME = "bhashabahi_session";
 
@@ -9,12 +10,18 @@ export interface SessionPayload {
   exp: number;
 }
 
-// Ephemeral fallback secret for local development when SESSION_SECRET is unset.
-// In production, SESSION_SECRET should be provided via environment / secret manager.
+// Ephemeral fallback secret ONLY for local development/testing when SESSION_SECRET is unset.
+// In production (APP_ENV=production & NODE_ENV=production), missing/weak SESSION_SECRET fails closed.
 const EPHEMERAL_DEV_SECRET = crypto.randomBytes(32).toString("hex");
 
 function getSigningSecret(): string {
-  const configured = process.env.SESSION_SECRET;
+  const configured = process.env.SESSION_SECRET?.trim();
+  if (isProductionDeployment()) {
+    if (!configured || configured.length < 32 || configured.includes("local-docker-dev-only")) {
+      throw new Error("SESSION_SECRET must be configured with at least 32 random characters in production.");
+    }
+    return configured;
+  }
   if (configured && configured.length >= 16) {
     return configured;
   }

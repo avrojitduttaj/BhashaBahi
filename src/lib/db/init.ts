@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Pool } from "pg";
+import { hashPassword } from "@/lib/auth/password";
+import { assertValidProductionEnv, isDemoAuthAllowed, isProductionDeployment } from "@/lib/config/env";
 import { getControlDatabaseUrl } from "./control";
 
 function readMigration(filename: string): string {
@@ -9,62 +11,83 @@ function readMigration(filename: string): string {
 }
 
 function getShopDbUrl(envKey: string, fallbackDb: string, fallbackUser: string, fallbackPass: string): string {
-  return (
-    process.env[envKey] ??
-    `postgresql://${fallbackUser}:${fallbackPass}@localhost:5432/${fallbackDb}`
-  );
+  const configured = process.env[envKey]?.trim();
+  if (configured && configured.startsWith("postgres")) {
+    return configured;
+  }
+  if (isProductionDeployment()) {
+    throw new Error(`${envKey} must be configured in production.`);
+  }
+  return `postgresql://${fallbackUser}:${fallbackPass}@localhost:5433/${fallbackDb}`;
 }
 
 export async function initializeAllDatabases(): Promise<void> {
+  assertValidProductionEnv();
+
   const controlSql = readMigration("control.sql");
   const shopSql = readMigration("shop.sql");
+  const seedDemo = isDemoAuthAllowed() || process.env.ALLOW_DEMO_SEED === "true";
 
   const controlPool = new Pool({ connectionString: getControlDatabaseUrl(), max: 2 });
   try {
     await controlPool.query(controlSql);
 
-    // Seed demo users (idempotent)
-    await controlPool.query(`
-      INSERT INTO users (id, email, display_name, is_active)
-      VALUES
-        ('user_ramesh', 'ramesh@sharmakirana.demo', 'Ramesh Sharma (Owner)', TRUE),
-        ('user_anita', 'anita@guptaprovision.demo', 'Anita Gupta (Owner)', TRUE)
-      ON CONFLICT (id) DO NOTHING;
-    `);
+    if (seedDemo) {
+      const rameshHash = hashPassword("demo-ramesh-2026");
+      const staffHash = hashPassword("demo-staff-2026");
+      const anitaHash = hashPassword("demo-anita-2026");
 
-    // Seed demo shops (Shop A & Shop B for multi-tenant isolation)
-    await controlPool.query(`
-      INSERT INTO shops (id, slug, name, status)
-      VALUES
-        ('shop_a', 'sharma-kirana', 'Sharma Kirana Store', 'active'),
-        ('shop_b', 'gupta-provision', 'Gupta Provision Store', 'active')
-      ON CONFLICT (id) DO NOTHING;
-    `);
+      // Seed demo users (idempotent; updates password_hash only if currently NULL)
+      await controlPool.query(
+        `INSERT INTO users (id, email, display_name, password_hash, is_active)
+         VALUES
+           ('user_ramesh', 'ramesh@sharmakirana.demo', 'Ramesh Sharma (Owner)', $1, TRUE),
+           ('user_staff', 'staff@sharmakirana.demo', 'Mohan (Staff)', $2, TRUE),
+           ('user_anita', 'anita@guptaprovision.demo', 'Anita Gupta (Owner)', $3, TRUE)
+         ON CONFLICT (id) DO UPDATE
+           SET password_hash = COALESCE(users.password_hash, EXCLUDED.password_hash)`,
+        [rameshHash, staffHash, anitaHash]
+      );
 
-    // Seed memberships (Ramesh belongs ONLY to Shop A; Anita belongs ONLY to Shop B)
-    await controlPool.query(`
-      INSERT INTO shop_memberships (id, user_id, shop_id, role)
-      VALUES
-        ('mem_ramesh_a', 'user_ramesh', 'shop_a', 'owner'),
-        ('mem_anita_b', 'user_anita', 'shop_b', 'owner')
-      ON CONFLICT (user_id, shop_id) DO NOTHING;
-    `);
+      // Seed demo shops (Shop A & Shop B for multi-tenant isolation)
+      await controlPool.query(`
+        INSERT INTO shops (id, slug, name, status)
+        VALUES
+          ('shop_a', 'sharma-kirana', 'Sharma Kirana Store', 'active'),
+          ('shop_b', 'gupta-provision', 'Gupta Provision Store', 'active')
+        ON CONFLICT (id) DO NOTHING;
+      `);
 
-    // Seed DB assignments (each shop points to its own isolated PostgreSQL DB & secret ref)
-    await controlPool.query(`
-      INSERT INTO shop_db_assignments (shop_id, db_name, secret_ref, migration_version, provisioning_status)
-      VALUES
-        ('shop_a', 'bhashabahi_shop_a', 'env:SHOP_DB_SECRET_SHOP_A', 1, 'active'),
-        ('shop_b', 'bhashabahi_shop_b', 'env:SHOP_DB_SECRET_SHOP_B', 1, 'active')
-      ON CONFLICT (shop_id) DO NOTHING;
-    `);
+      // Seed memberships (Ramesh & Mohan belong ONLY to Shop A; Anita belongs ONLY to Shop B)
+      await controlPool.query(`
+        INSERT INTO shop_memberships (id, user_id, shop_id, role)
+        VALUES
+          ('mem_ramesh_a', 'user_ramesh', 'shop_a', 'owner'),
+          ('mem_staff_a', 'user_staff', 'shop_a', 'staff'),
+          ('mem_anita_b', 'user_anita', 'shop_b', 'owner')
+        ON CONFLICT (user_id, shop_id) DO NOTHING;
+      `);
+
+      // Seed DB assignments (each shop points to its own isolated PostgreSQL DB & secret ref)
+      await controlPool.query(`
+        INSERT INTO shop_db_assignments (shop_id, db_name, secret_ref, migration_version, provisioning_status)
+        VALUES
+          ('shop_a', 'bhashabahi_shop_a', 'env:SHOP_DB_SECRET_SHOP_A', 1, 'active'),
+          ('shop_b', 'bhashabahi_shop_b', 'env:SHOP_DB_SECRET_SHOP_B', 1, 'active')
+        ON CONFLICT (shop_id) DO NOTHING;
+      `);
+    }
   } finally {
     await controlPool.end();
   }
 
+  if (!seedDemo) {
+    return;
+  }
+
   // Initialize Shop A DB
   const shopAPool = new Pool({
-    connectionString: getShopDbUrl("SHOP_DB_SECRET_SHOP_A", "bhashabahi_shop_a", "shop_a_user", "shop_a_dev_pass"),
+    connectionString: getShopDbUrl("SHOP_DB_SECRET_SHOP_A", "bhashabahi_shop_a", "shop_a_user", "shop_a_local_dev_pass"),
     max: 2,
   });
   try {
@@ -93,7 +116,7 @@ export async function initializeAllDatabases(): Promise<void> {
 
   // Initialize Shop B DB (completely isolated catalogue & customers)
   const shopBPool = new Pool({
-    connectionString: getShopDbUrl("SHOP_DB_SECRET_SHOP_B", "bhashabahi_shop_b", "shop_b_user", "shop_b_dev_pass"),
+    connectionString: getShopDbUrl("SHOP_DB_SECRET_SHOP_B", "bhashabahi_shop_b", "shop_b_user", "shop_b_local_dev_pass"),
     max: 2,
   });
   try {

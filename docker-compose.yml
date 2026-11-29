@@ -3,16 +3,20 @@ services:
     image: postgres:16-alpine
     container_name: bhashabahi-postgres
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: bhashabahi_dev_postgres
-      POSTGRES_DB: postgres
-    ports:
-      - "${POSTGRES_HOST_PORT:-5433}:5432"
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bhashabahi_local_dev_postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      CONTROL_DB_PASSWORD: ${CONTROL_DB_PASSWORD:-control_local_dev_pass}
+      SHOP_A_DB_PASSWORD: ${SHOP_A_DB_PASSWORD:-shop_a_local_dev_pass}
+      SHOP_B_DB_PASSWORD: ${SHOP_B_DB_PASSWORD:-shop_b_local_dev_pass}
+    # SECURITY: No host ports published. PostgreSQL is reachable ONLY on the internal Docker network.
+    networks:
+      - bhashabahi_internal
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./docker/postgres/init-multi-db.sql:/docker-entrypoint-initdb.d/01-init-multi-db.sql:ro
+      - ./docker/postgres/init-multi-db.sh:/docker-entrypoint-initdb.d/01-init-multi-db.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -25,19 +29,31 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    networks:
+      - bhashabahi_internal
+      - bhashabahi_edge
     ports:
-      - "3000:3000"
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
     environment:
       NODE_ENV: production
+      APP_ENV: ${APP_ENV:-local-docker}
       APP_PORT: 3000
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      ALLOW_DEMO_AUTH: ${ALLOW_DEMO_AUTH:-true}
       DATABASE_ROUTER_MODE: database-per-shop
       SECRET_PROVIDER: env
-      CONTROL_DATABASE_URL: postgresql://control_user:control_dev_pass@postgres:5432/bhashabahi_control
-      SHOP_DB_SECRET_SHOP_A: postgresql://shop_a_user:shop_a_dev_pass@postgres:5432/bhashabahi_shop_a
-      SHOP_DB_SECRET_SHOP_B: postgresql://shop_b_user:shop_b_dev_pass@postgres:5432/bhashabahi_shop_b
-      SESSION_SECRET: ${SESSION_SECRET:-bhashabahi-local-dev-session-secret-change-in-prod-32chars}
+      CONTROL_DATABASE_URL: postgresql://control_user:${CONTROL_DB_PASSWORD:-control_local_dev_pass}@postgres:5432/bhashabahi_control
+      SHOP_DB_SECRET_SHOP_A: postgresql://shop_a_user:${SHOP_A_DB_PASSWORD:-shop_a_local_dev_pass}@postgres:5432/bhashabahi_shop_a
+      SHOP_DB_SECRET_SHOP_B: postgresql://shop_b_user:${SHOP_B_DB_PASSWORD:-shop_b_local_dev_pass}@postgres:5432/bhashabahi_shop_b
+      SESSION_SECRET: ${SESSION_SECRET:-bhashabahi-local-docker-dev-only-session-secret-32chars}
       WISPR_FLOW_API_KEY: ${WISPR_FLOW_API_KEY:-}
       WISPR_FLOW_API_URL: ${WISPR_FLOW_API_URL:-https://platform-api.wisprflow.ai/api/v1/dash/api}
+
+networks:
+  bhashabahi_internal:
+    internal: true
+  bhashabahi_edge:
+    driver: bridge
 
 volumes:
   pgdata:
