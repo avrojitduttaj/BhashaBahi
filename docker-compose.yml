@@ -1,0 +1,43 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: bhashabahi-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: bhashabahi_dev_postgres
+      POSTGRES_DB: postgres
+    ports:
+      - "${POSTGRES_HOST_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init-multi-db.sql:/docker-entrypoint-initdb.d/01-init-multi-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: bhashabahi-app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      APP_PORT: 3000
+      DATABASE_ROUTER_MODE: database-per-shop
+      SECRET_PROVIDER: env
+      CONTROL_DATABASE_URL: postgresql://control_user:control_dev_pass@postgres:5432/bhashabahi_control
+      SHOP_DB_SECRET_SHOP_A: postgresql://shop_a_user:shop_a_dev_pass@postgres:5432/bhashabahi_shop_a
+      SHOP_DB_SECRET_SHOP_B: postgresql://shop_b_user:shop_b_dev_pass@postgres:5432/bhashabahi_shop_b
+      SESSION_SECRET: ${SESSION_SECRET:-bhashabahi-local-dev-session-secret-change-in-prod-32chars}
+      WISPR_FLOW_API_KEY: ${WISPR_FLOW_API_KEY:-}
+      WISPR_FLOW_API_URL: ${WISPR_FLOW_API_URL:-https://platform-api.wisprflow.ai/api/v1/dash/api}
+
+volumes:
+  pgdata:

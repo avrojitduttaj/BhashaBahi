@@ -1,0 +1,429 @@
+import crypto from "node:crypto";
+import type { Pool, PoolClient } from "pg";
+import { addPaise, assertValidPaise, sumPaise } from "@/lib/money/paise";
+import type { ConfirmSaleRequest } from "@/lib/validation/commands";
+import type {
+  ConfirmedSaleResult,
+  CustomerRecord,
+  DashboardSummary,
+  ProductRecord,
+  SaleItemInput,
+  SaleSummaryRecord,
+} from "./types";
+
+export class SaleTransactionError extends Error {
+  readonly statusCode: number;
+  readonly code: string;
+
+  constructor(message: string, statusCode: number, code: string) {
+    super(message);
+    this.name = "SaleTransactionError";
+    this.statusCode = statusCode;
+    this.code = code;
+  }
+}
+
+export async function listProducts(pool: Pool): Promise<ProductRecord[]> {
+  const res = await pool.query(
+    `SELECT id, name, normalized_name, aliases, unit, selling_price_paise,
+            stock_quantity, low_stock_threshold, is_active
+     FROM products
+     WHERE is_active = TRUE
+     ORDER BY name ASC`
+  );
+  return res.rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    normalizedName: r.normalized_name,
+    aliases: r.aliases ?? [],
+    unit: r.unit,
+    sellingPricePaise: r.selling_price_paise,
+    stockQuantity: r.stock_quantity,
+    lowStockThreshold: r.low_stock_threshold,
+    isActive: r.is_active,
+  }));
+}
+
+export async function listCustomers(pool: Pool): Promise<CustomerRecord[]> {
+  const res = await pool.query(
+    `SELECT c.id, c.name, c.normalized_name, c.phone,
+            COALESCE(SUM(l.amount_paise), 0)::INTEGER AS outstanding_balance_paise
+     FROM customers c
+     LEFT JOIN credit_ledger_entries l ON l.customer_id = c.id
+     GROUP BY c.id, c.name, c.normalized_name, c.phone
+     ORDER BY c.name ASC`
+  );
+  return res.rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    normalizedName: r.normalized_name,
+    phone: r.phone,
+    outstandingBalancePaise: Number(r.outstanding_balance_paise ?? 0),
+  }));
+}
+
+export async function listSales(pool: Pool, limit = 25): Promise<SaleSummaryRecord[]> {
+  const salesRes = await pool.query(
+    `SELECT id, reference_code, customer_id, customer_name_snapshot,
+            bill_total_paise, cash_received_paise, credit_created_paise, status, created_at
+     FROM sales
+     ORDER BY created_at DESC
+     LIMIT $1`,
+    [limit]
+  );
+
+  if (salesRes.rows.length === 0) return [];
+
+  const saleIds = salesRes.rows.map((r) => r.id);
+  const itemsRes = await pool.query(
+    `SELECT sale_id, product_id, product_name_snapshot, unit_snapshot,
+            quantity, unit_price_paise, line_total_paise
+     FROM sale_items
+     WHERE sale_id = ANY($1::text[])`,
+    [saleIds]
+  );
+
+  const itemsBySale = new Map<string, SaleItemInput[]>();
+  for (const row of itemsRes.rows) {
+    const arr = itemsBySale.get(row.sale_id) ?? [];
+    arr.push({
+      productId: row.product_id,
+      productNameSnapshot: row.product_name_snapshot,
+      unitSnapshot: row.unit_snapshot,
+      quantity: row.quantity,
+      unitPricePaise: row.unit_price_paise,
+      lineTotalPaise: row.line_total_paise,
+    });
+    itemsBySale.set(row.sale_id, arr);
+  }
+
+  return salesRes.rows.map((r) => ({
+    id: r.id,
+    referenceCode: r.reference_code,
+    customerId: r.customer_id,
+    customerName: r.customer_name_snapshot,
+    billTotalPaise: r.bill_total_paise,
+    cashReceivedPaise: r.cash_received_paise,
+    creditCreatedPaise: r.credit_created_paise,
+    status: r.status,
+    createdAt: new Date(r.created_at).toISOString(),
+    items: itemsBySale.get(r.id) ?? [],
+  }));
+}
+
+export async function getDashboardSummary(pool: Pool): Promise<DashboardSummary> {
+  const todayAgg = await pool.query(
+    `SELECT
+       COALESCE(SUM(bill_total_paise), 0)::INTEGER AS sales_total_paise,
+       COALESCE(SUM(cash_received_paise), 0)::INTEGER AS cash_from_sales_paise,
+       COALESCE(SUM(credit_created_paise), 0)::INTEGER AS credit_created_paise
+     FROM sales
+     WHERE status = 'confirmed'
+       AND created_at >= DATE_TRUNC('day', NOW())`
+  );
+
+  const repayAgg = await pool.query(
+    `SELECT COALESCE(SUM(amount_paise), 0)::INTEGER AS repayments_paise
+     FROM payments
+     WHERE payment_type = 'credit_repayment'
+       AND created_at >= DATE_TRUNC('day', NOW())`
+  );
+
+  const duesAgg = await pool.query(
+    `SELECT COALESCE(SUM(amount_paise), 0)::INTEGER AS total_dues_paise
+     FROM credit_ledger_entries`
+  );
+
+  const products = await listProducts(pool);
+  const lowStockProducts = products.filter((p) => p.stockQuantity <= p.lowStockThreshold);
+  const recentSales = await listSales(pool, 10);
+
+  const row = todayAgg.rows[0] ?? {};
+  return {
+    periodLabel: "Today",
+    salesTotalPaise: Number(row.sales_total_paise ?? 0),
+    cashFromSalesPaise: Number(row.cash_from_sales_paise ?? 0),
+    creditCreatedPaise: Number(row.credit_created_paise ?? 0),
+    repaymentsReceivedPaise: Number(repayAgg.rows[0]?.repayments_paise ?? 0),
+    totalOutstandingDuesPaise: Math.max(0, Number(duesAgg.rows[0]?.total_dues_paise ?? 0)),
+    lowStockCount: lowStockProducts.length,
+    lowStockProducts,
+    recentSales,
+  };
+}
+
+function hashPayload(payload: ConfirmSaleRequest): string {
+  return crypto.createHash("sha256").update(JSON.stringify(payload)).digest("hex");
+}
+
+/**
+ * Atomically persists a confirmed sale inside a single PostgreSQL transaction.
+ * Protects against duplicate submissions via idempotency_records and concurrent stock races via FOR UPDATE.
+ */
+export async function confirmSaleAtomic(
+  pool: Pool,
+  userId: string,
+  request: ConfirmSaleRequest
+): Promise<ConfirmedSaleResult> {
+  const client: PoolClient = await pool.connect();
+  const requestHash = hashPayload(request);
+
+  try {
+    await client.query("BEGIN");
+
+    // 1. Check idempotency record
+    const existingIdem = await client.query(
+      `SELECT request_hash, response_json FROM idempotency_records WHERE idempotency_key = $1 FOR UPDATE`,
+      [request.idempotencyKey]
+    );
+    if (existingIdem.rows[0]) {
+      if (existingIdem.rows[0].request_hash !== requestHash) {
+        throw new SaleTransactionError(
+          "Idempotency key already used with different sale payload",
+          409,
+          "IDEMPOTENCY_CONFLICT"
+        );
+      }
+      await client.query("COMMIT");
+      const cached = existingIdem.rows[0].response_json as ConfirmedSaleResult;
+      return { ...cached, idempotentReplay: true };
+    }
+
+    // 2. Resolve customer if provided
+    let customerName: string | null = null;
+    if (request.customerId) {
+      const custRes = await client.query(
+        `SELECT id, name FROM customers WHERE id = $1 LIMIT 1`,
+        [request.customerId]
+      );
+      if (!custRes.rows[0]) {
+        throw new SaleTransactionError("Customer not found in this shop", 400, "CUSTOMER_NOT_FOUND");
+      }
+      customerName = custRes.rows[0].name;
+    }
+
+    if (request.creditCreatedPaise > 0 && !request.customerId) {
+      throw new SaleTransactionError(
+        "A customer must be selected when creating credit (udhaar)",
+        400,
+        "CUSTOMER_REQUIRED_FOR_CREDIT"
+      );
+    }
+
+    // 3. Lock & validate products, stock, and server-side line totals
+    const resolvedItems: SaleItemInput[] = [];
+    const lineTotals: number[] = [];
+
+    for (const item of request.items) {
+      const prodRes = await client.query(
+        `SELECT id, name, unit, selling_price_paise, stock_quantity, is_active
+         FROM products
+         WHERE id = $1
+         FOR UPDATE`,
+        [item.productId]
+      );
+      const prod = prodRes.rows[0];
+      if (!prod || !prod.is_active) {
+        throw new SaleTransactionError(
+          `Product ${item.productId} not found or inactive`,
+          400,
+          "PRODUCT_NOT_FOUND"
+        );
+      }
+
+      if (prod.stock_quantity < item.quantity) {
+        throw new SaleTransactionError(
+          `Insufficient stock for ${prod.name}: available ${prod.stock_quantity} ${prod.unit}, requested ${item.quantity}`,
+          409,
+          "INSUFFICIENT_STOCK"
+        );
+      }
+
+      let computedLineTotal: number;
+      let resolvedUnitPrice: number | null = null;
+
+      if (item.pricingMode === "catalogue") {
+        if (prod.selling_price_paise === null || prod.selling_price_paise === undefined) {
+          throw new SaleTransactionError(
+            `Catalogue price is not set for ${prod.name}`,
+            400,
+            "MISSING_CATALOGUE_PRICE"
+          );
+        }
+        resolvedUnitPrice = assertValidPaise(prod.selling_price_paise, "catalogue unit price");
+        computedLineTotal = assertValidPaise(resolvedUnitPrice * item.quantity, "line total");
+      } else if (item.pricingMode === "unit_price") {
+        if (item.unitPricePaise === undefined) {
+          throw new SaleTransactionError(
+            `Unit price missing for ${prod.name}`,
+            400,
+            "MISSING_UNIT_PRICE"
+          );
+        }
+        resolvedUnitPrice = assertValidPaise(item.unitPricePaise, "unit price");
+        computedLineTotal = assertValidPaise(resolvedUnitPrice * item.quantity, "line total");
+      } else {
+        // line_total mode: combined line total spoken explicitly (e.g., "dono ka total 120")
+        computedLineTotal = assertValidPaise(item.lineTotalPaise, "line total");
+        resolvedUnitPrice =
+          computedLineTotal % item.quantity === 0 ? computedLineTotal / item.quantity : null;
+      }
+
+      lineTotals.push(computedLineTotal);
+      resolvedItems.push({
+        productId: prod.id,
+        productNameSnapshot: prod.name,
+        unitSnapshot: prod.unit,
+        quantity: item.quantity,
+        unitPricePaise: resolvedUnitPrice,
+        lineTotalPaise: computedLineTotal,
+      });
+    }
+
+    // 4. Server-side bill total and payment reconciliation
+    const billTotalPaise = sumPaise(lineTotals);
+    const cashReceivedPaise = assertValidPaise(request.cashReceivedPaise, "cash received");
+    const creditCreatedPaise = assertValidPaise(request.creditCreatedPaise, "credit created");
+
+    if (addPaise(cashReceivedPaise, creditCreatedPaise) !== billTotalPaise) {
+      throw new SaleTransactionError(
+        `Payment split (${cashReceivedPaise} + ${creditCreatedPaise}) does not equal bill total (${billTotalPaise})`,
+        400,
+        "PAYMENT_MISMATCH"
+      );
+    }
+
+    // 5. Insert sale header
+    const saleId = `sale_${crypto.randomUUID()}`;
+    const referenceCode = `BB-${Date.now().toString(36).toUpperCase()}-${crypto
+      .randomBytes(2)
+      .toString("hex")
+      .toUpperCase()}`;
+
+    const saleInsert = await client.query(
+      `INSERT INTO sales (
+         id, reference_code, customer_id, customer_name_snapshot,
+         bill_total_paise, cash_received_paise, credit_created_paise,
+         status, transcript, created_by_user_id, idempotency_key
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'confirmed', $8, $9, $10)
+       RETURNING created_at`,
+      [
+        saleId,
+        referenceCode,
+        request.customerId,
+        customerName,
+        billTotalPaise,
+        cashReceivedPaise,
+        creditCreatedPaise,
+        request.transcript,
+        userId,
+        request.idempotencyKey,
+      ]
+    );
+    const createdAt = new Date(saleInsert.rows[0].created_at).toISOString();
+
+    // 6. Insert sale items, stock movements, and deduct stock
+    for (const item of resolvedItems) {
+      await client.query(
+        `INSERT INTO sale_items (
+           id, sale_id, product_id, product_name_snapshot, unit_snapshot,
+           quantity, unit_price_paise, line_total_paise
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [
+          `sitem_${crypto.randomUUID()}`,
+          saleId,
+          item.productId,
+          item.productNameSnapshot,
+          item.unitSnapshot,
+          item.quantity,
+          item.unitPricePaise,
+          item.lineTotalPaise,
+        ]
+      );
+
+      await client.query(
+        `UPDATE products SET stock_quantity = stock_quantity - $1, updated_at = NOW() WHERE id = $2`,
+        [item.quantity, item.productId]
+      );
+
+      await client.query(
+        `INSERT INTO stock_movements (
+           id, product_id, movement_type, quantity_delta, source_transaction_id, created_by_user_id
+         ) VALUES ($1, $2, 'sale_out', $3, $4, $5)`,
+        [`stk_${crypto.randomUUID()}`, item.productId, -item.quantity, saleId, userId]
+      );
+    }
+
+    // 7. Insert cash payment record if cash > 0
+    if (cashReceivedPaise > 0) {
+      await client.query(
+        `INSERT INTO payments (
+           id, sale_id, customer_id, payment_type, amount_paise, created_by_user_id
+         ) VALUES ($1, $2, $3, 'sale_cash', $4, $5)`,
+        [`pay_${crypto.randomUUID()}`, saleId, request.customerId, cashReceivedPaise, userId]
+      );
+    }
+
+    // 8. Insert credit ledger entry if credit > 0
+    let customerNewBalancePaise: number | null = null;
+    if (request.customerId) {
+      if (creditCreatedPaise > 0) {
+        await client.query(
+          `INSERT INTO credit_ledger_entries (
+             id, customer_id, sale_id, entry_type, amount_paise, note, created_by_user_id
+           ) VALUES ($1, $2, $3, 'credit_sale', $4, $5, $6)`,
+          [
+            `led_${crypto.randomUUID()}`,
+            request.customerId,
+            saleId,
+            creditCreatedPaise,
+            `Sale ${referenceCode}`,
+            userId,
+          ]
+        );
+      }
+
+      const balRes = await client.query(
+        `SELECT COALESCE(SUM(amount_paise), 0)::INTEGER AS balance
+         FROM credit_ledger_entries WHERE customer_id = $1`,
+        [request.customerId]
+      );
+      customerNewBalancePaise = Number(balRes.rows[0]?.balance ?? 0);
+    }
+
+    // 9. Audit log + idempotency record
+    await client.query(
+      `INSERT INTO shop_audit_logs (actor_user_id, action, target_id, outcome)
+       VALUES ($1, 'confirm_sale', $2, 'committed')`,
+      [userId, saleId]
+    );
+
+    const result: ConfirmedSaleResult = {
+      saleId,
+      referenceCode,
+      customerId: request.customerId,
+      customerName,
+      billTotalPaise,
+      cashReceivedPaise,
+      creditCreatedPaise,
+      items: resolvedItems,
+      createdAt,
+      idempotentReplay: false,
+      customerNewBalancePaise,
+    };
+
+    await client.query(
+      `INSERT INTO idempotency_records (idempotency_key, operation, request_hash, response_json)
+       VALUES ($1, 'confirm_sale', $2, $3::jsonb)`,
+      [request.idempotencyKey, requestHash, JSON.stringify(result)]
+    );
+
+    await client.query("COMMIT");
+    return result;
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
