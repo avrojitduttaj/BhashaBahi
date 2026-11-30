@@ -40,7 +40,7 @@
 
 ## Slide 8: Fallback & Degraded-Mode Strategy
 - **4-Tier Honest Input Hierarchy:**
-  1. Wispr Flow REST API (when `WISPR_FLOW_API_KEY` is configured server-side)
+  1. Wispr Flow system-wide dictation inserts text into the focused command field
   2. Wispr Flow System-Wide Desktop Dictation
   3. Browser Web Speech API (`SpeechRecognition`, explicitly labeled)
   4. Editable Text Input (always available, zero credentials required)

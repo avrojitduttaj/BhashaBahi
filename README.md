@@ -1,35 +1,21 @@
 # BhashaBahi — “Speak the sale. Know the hisaab.”
 
-Voice-first bookkeeping assistant for small Indian kirana shopkeepers, built for the **Scaler × Wispr Flow Hackathon (Round 2)**.
+Voice-first bookkeeping assistant for small Indian kirana shopkeepers, built with **Next.js 15**, **PostgreSQL 16 (Database-per-Shop)**, and **Wispr Flow / Web Speech / Editable Text**.
+
+**Voice input:** Wispr Flow inserts dictated text into the focused editable command field. The in-app microphone uses browser speech recognition as a separate fallback; it is not represented as a Wispr API integration.
 
 ---
 
-## 1. What BhashaBahi Does
+## 1. Security & Architecture Highlights
 
-BhashaBahi turns natural spoken shopkeeping instructions (Hindi, Hinglish, English) into **reviewable, deterministic, and atomically persisted** bookkeeping records:
-
-1. **Voice Capture:** Captures real speech via Wispr Flow API (when configured), Wispr Flow desktop dictation, or Browser Web Speech API fallback.
-2. **Editable Transcript:** Shopkeeper can inspect and correct any recognition errors before interpretation.
-3. **Command Interpretation & Entity Resolution:** Parses items, quantities, units, customer, and payment split against the shop's own PostgreSQL catalogue.
-4. **Ambiguity Clarification:** Asks focused questions if a product, customer, or price meaning (e.g., total vs per-unit) is unclear.
-5. **Explicit Confirmation:** Shows the deterministic bill preview (integer-paise arithmetic) and writes nothing until the shopkeeper clicks **Confirm Sale**.
-6. **Atomic & Idempotent Persistence:** Commits sale header, line items, cash payment, credit ledger entry, stock deduction, stock movements, and idempotency record in a single PostgreSQL transaction.
+- **Database-per-Shop Isolation:** `bhashabahi_control` stores identities, memberships, DB assignments, and audit logs. Operational data lives in isolated per-shop databases (`bhashabahi_shop_a`, `bhashabahi_shop_b`) with least-privilege roles (`NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`).
+- **No Public Database Ports:** `docker-compose.yml` places `postgres` on an `internal: true` Docker network (`bhashabahi_internal`) with no host port exposure.
+- **Fail-Closed Auth & Env Validation:** Production (`NODE_ENV=production` + `APP_ENV=production`) requires `SESSION_SECRET` (>= 32 chars) and `CONTROL_DATABASE_URL`, and disables passwordless demo login.
+- **Exact Financial Arithmetic:** All monetary values use integer paise (`src/lib/money/paise.ts`), server-side recalculation, `FOR UPDATE` row locking, and `idempotency_records`.
 
 ---
 
-## 2. Technology Stack
-
-- **Framework:** Next.js 15 (App Router) + React 19 + TypeScript (`strict: true`)
-- **Styling:** Tailwind CSS v4 + CSS design tokens (Light / Dark / System themes)
-- **Validation:** Zod
-- **Database:** PostgreSQL 16 (`pg`) with **Database-per-Shop** tenant isolation (`bhashabahi_control`, `bhashabahi_shop_a`, `bhashabahi_shop_b`)
-- **Voice Input:** Wispr Flow Voice Interface API + Web Speech API fallback + Editable Text
-- **Testing:** Vitest
-- **Containerization:** Docker & Docker Compose
-
----
-
-## 3. Quick Start (Docker Compose — No `.env` or API Keys Required)
+## 2. Quick Start (Docker Compose — Local Demo)
 
 Prerequisites: Docker Desktop / Docker Engine + Docker Compose v2+.
 
@@ -37,52 +23,56 @@ Prerequisites: Docker Desktop / Docker Engine + Docker Compose v2+.
 docker compose up --build
 ```
 
-Then open **http://localhost:3000** in your browser.
+Open **http://localhost:3000** in your browser.
 
-- PostgreSQL automatically initializes `bhashabahi_control`, `bhashabahi_shop_a`, and `bhashabahi_shop_b` with isolated database roles (`docker/postgres/init-multi-db.sql`).
-- The app container automatically runs schema migrations and controlled demo seeding (`src/lib/db/init.ts`).
-- **No `.env` file or Wispr Flow API key is required** to load the main screen or test the end-to-end sale workflow.
+### Local Development Demo Credentials (Development / Local-Docker Only)
+- **Shop A (Sharma Kirana Store — Owner):** `ramesh@sharmakirana.demo` / `demo-ramesh-2026`
+- **Shop A (Sharma Kirana Store — Staff):** `staff@sharmakirana.demo` / `demo-staff-2026`
+- **Shop B (Gupta Provision Store — Owner):** `anita@guptaprovision.demo` / `demo-anita-2026`
+
+> Demo quick-login buttons and seeded demo passwords are automatically disabled when `APP_ENV=production` and `NODE_ENV=production`.
 
 ---
 
-## 4. Local Development (Without Docker)
+## 3. Local Development (Without Docker App Container)
 
 ```bash
-pnpm install
-cp .env.example .env.local   # Configure local PostgreSQL URLs
-pnpm db:init                 # Apply control & shop migrations + demo seed
-pnpm dev                     # Start Next.js dev server at http://localhost:3000
+pnpm install --frozen-lockfile
+cp .env.example .env.local
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres
+pnpm db:init
+pnpm dev
 ```
 
 ---
 
-## 5. Wispr Flow Integration & Honest Fallback Hierarchy
+## 4. Environment Variables
 
-Per `https://docs.wisprflow.ai/`:
-
-1. **Wispr Flow Voice Interface API (Server Proxy):** When `WISPR_FLOW_API_KEY` is set on the server, the Voice Counter records mic audio, resamples/encodes it to **16 kHz mono 16-bit PCM WAV** (`src/lib/voice/wav-encoder.ts`), and sends it to `/api/voice/transcribe` -> `https://platform-api.wisprflow.ai/api/v1/dash/api` with kirana `dictionary_context`. The API key never leaves the server.
-2. **Wispr Flow Desktop Dictation:** Shopkeepers running Wispr Flow on macOS/Windows can focus the editable transcript box and dictate directly.
-3. **Browser Web Speech API Fallback:** In Chromium/Chrome/Edge when `WISPR_FLOW_API_KEY` is unset, the mic button uses `SpeechRecognition` / `webkitSpeechRecognition` and explicitly labels the source as `browser-speech` (never misrepresented as Wispr Flow).
-4. **Editable Text Fallback:** Always available for zero-credential testing and correction.
+| Variable | Required | Description |
+|---|---|---|
+| `NODE_ENV` | Yes | `development` or `production` |
+| `APP_ENV` | Yes (prod) | `development`, `local-docker`, or `production` |
+| `APP_PORT` | No | App HTTP port (default `3000`) |
+| `ALLOW_DEMO_AUTH` | No | `true` for local demo; ignored/disabled in `APP_ENV=production` |
+| `COOKIE_SECURE` | No | `true` for HTTPS production; `false` for local HTTP |
+| `DATABASE_ROUTER_MODE` | Yes | `database-per-shop` |
+| `CONTROL_DATABASE_URL` | Yes | PostgreSQL URI for `bhashabahi_control` |
+| `SECRET_PROVIDER` | Yes | `env` (local) or secret manager (prod) |
+| `SHOP_DB_SECRET_SHOP_A` | Yes (dev) | PostgreSQL URI for `bhashabahi_shop_a` |
+| `SHOP_DB_SECRET_SHOP_B` | Yes (dev) | PostgreSQL URI for `bhashabahi_shop_b` |
+| `SESSION_SECRET` | Yes (prod) | >= 32-char random HMAC secret |
 
 ---
 
-## 6. Test Commands
+## 5. Verification Commands
 
 ```bash
-pnpm typecheck
-pnpm test
-pnpm build
+pnpm typecheck          # TypeScript strict check
+pnpm lint               # ESLint (non-interactive)
+pnpm test               # Unit + mocked tenant-isolation tests
+pnpm test:integration   # Real PostgreSQL integration tests (requires dev postgres on 127.0.0.1:5433)
+pnpm test:e2e           # Playwright E2E tests (requires running app + postgres)
+pnpm build              # Production Next.js build
 ```
 
-See [docs/TESTING.md](docs/TESTING.md) for recorded test outputs.
-
----
-
-## 7. Security & Tenant Isolation
-
-- **Database-per-Shop:** Control plane (`bhashabahi_control`) stores only users, shops, memberships, DB assignments, and audit logs. Shop data lives in `bhashabahi_shop_a` and `bhashabahi_shop_b` with separate PostgreSQL roles.
-- **Fail-Closed Routing:** Every API route validates the signed HTTP-only session cookie, checks active shop membership and role, resolves the shop's secret reference server-side, and connects only to that shop's pool.
-- **No Barcode Functionality:** Explicitly excluded per PRD.
-
-See [docs/SECURITY.md](docs/SECURITY.md), [docs/DATA_ISOLATION.md](docs/DATA_ISOLATION.md), and [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
+See [docs/TESTING.md](docs/TESTING.md) and [docs/RECTIFICATION_REPORT.md](docs/RECTIFICATION_REPORT.md) for detailed verification results and limitations.

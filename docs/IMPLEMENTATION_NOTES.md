@@ -1,7 +1,7 @@
 # BhashaBahi — Implementation Notes
 
-**Last updated:** 2026-11-29  
-**Status:** Security-hardened & functionally repaired
+**Last updated:** 2026-11-30
+**Status:** Submission sprint in progress; local build verified, Docker runtime not verified
 
 ---
 
@@ -18,22 +18,19 @@
 
 ---
 
-## 2. Verified Wispr Flow Integration Findings
+## 2. Wispr Flow Integration Findings
 
-Inspected official Wispr Flow documentation (`https://docs.wisprflow.ai/`):
+The official Wispr Flow documentation describes Flow dictating into the currently focused text field. I could not verify the repository's previously documented audio-upload REST endpoint in official documentation, so I removed that unverified API client, server route, credentials, and claims.
 
-1. **Direct Programmatic API:**
-   - Endpoint: `https://platform-api.wisprflow.ai/api/v1/dash/api` (REST), requiring `WISPR_FLOW_API_KEY` (server-side only).
-   - Audio format: 16 kHz mono 16-bit PCM WAV, base64-encoded (`src/lib/voice/wav-encoder.ts`).
-2. **Honest Fallback Hierarchy:**
-   1. **Wispr Flow REST API Adapter** (`POST /api/voice/transcribe`): Used only when `WISPR_FLOW_API_KEY` is configured on the server.
-   2. **Wispr Flow System-Wide Dictation**: Shopkeeper focuses the editable transcript box and dictates via Wispr Flow desktop app.
-   3. **Browser Web Speech API (`SpeechRecognition` / `webkitSpeechRecognition`)**: Genuine in-browser speech fallback when supported, labeled as `browser-speech`.
-   4. **Editable Text Input**: Always available final fallback; zero credentials required.
+Supported input paths:
 
----
+1. **Wispr Flow dictation:** Focus the command field and dictate using Flow's desktop or mobile controls; the inserted transcript remains editable.
+2. **Browser Speech Recognition:** The mic button invokes the browser's `SpeechRecognition` API and is labeled separately from Wispr Flow.
+3. **Manual text:** Always available.
 
 ## 3. Known Limitations
 
-- Live Wispr Flow REST API transcription requires a valid `WISPR_FLOW_API_KEY` and network access to `platform.wisprflow.ai`; when unset, the UI honestly reports that it is unconfigured and uses browser speech or editable text.
-- Automated Playwright E2E tests verify the UI using editable text input; real microphone speech recognition depends on browser support (`SpeechRecognition` in Chromium/Edge/Chrome) and OS microphone permissions.
+- The real Wispr Flow dictation workflow still needs a manual demonstration on the submission device.
+- Hindi/English selection configures the browser speech fallback; actual Wispr Flow language selection is managed by Flow.
+- Docker Compose and PostgreSQL runtime could not be verified because the Docker Desktop daemon was unavailable during this session.
+- The existing Playwright end-to-end flow was updated for the new command desk but could not run without the Docker-backed app and database.

@@ -3,7 +3,7 @@ import type { Pool } from "pg";
 import { interpretTranscriptForShop } from "@/lib/commands/interpreter";
 import { listCustomers, listProducts, listSales } from "@/lib/db/shop-repo";
 import type { CustomerRecord, ProductRecord } from "@/lib/db/types";
-import { formatINR, rupeesToPaise, subtractPaise } from "@/lib/money/paise";
+import { formatINR, rupeesToPaise } from "@/lib/money/paise";
 import { classifyIntent } from "./nlu";
 import type { AssistantExecuteRequest, AssistantInterpretRequest } from "./schemas";
 import {

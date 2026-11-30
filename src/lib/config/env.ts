@@ -58,10 +58,6 @@ export function validateEnvironmentConfig(): EnvValidationResult {
     warnings.push("SESSION_SECRET not set; using ephemeral in-memory development secret.");
   }
 
-  if (!process.env.WISPR_FLOW_API_KEY?.trim()) {
-    warnings.push("WISPR_FLOW_API_KEY is unset; voice input will use browser speech or editable text fallback.");
-  }
-
   return {
     valid: errors.length === 0,
     errors,
