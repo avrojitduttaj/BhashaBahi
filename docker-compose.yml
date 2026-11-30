@@ -46,8 +46,6 @@ services:
       SHOP_DB_SECRET_SHOP_A: postgresql://shop_a_user:${SHOP_A_DB_PASSWORD:-shop_a_local_dev_pass}@postgres:5432/bhashabahi_shop_a
       SHOP_DB_SECRET_SHOP_B: postgresql://shop_b_user:${SHOP_B_DB_PASSWORD:-shop_b_local_dev_pass}@postgres:5432/bhashabahi_shop_b
       SESSION_SECRET: ${SESSION_SECRET:-bhashabahi-local-docker-dev-only-session-secret-32chars}
-      WISPR_FLOW_API_KEY: ${WISPR_FLOW_API_KEY:-}
-      WISPR_FLOW_API_URL: ${WISPR_FLOW_API_URL:-https://platform-api.wisprflow.ai/api/v1/dash/api}
 
 networks:
   bhashabahi_internal:

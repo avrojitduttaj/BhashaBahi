@@ -46,12 +46,25 @@ function DashboardContent({ shopName }: { shopName: string }) {
 
   return (
     <div className="space-y-6">
+      <section className="relative overflow-hidden rounded-[26px] bg-[#123b31] p-5 text-white sm:p-7">
+        <div className="absolute -right-10 -top-24 h-64 w-64 rounded-full border-[34px] border-white/5" aria-hidden="true" />
+        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+          <div className="max-w-xl">
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-[#d9f5b8]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#b7e879]" /> Shop pulse · {todayStr}
+            </div>
+            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Good business starts with a clear hisaab.</h1>
+            <p className="mt-2 text-sm leading-6 text-white/70">Your sales, collections, dues, and stock at a glance. Record the next update by speaking naturally.</p>
+          </div>
+          <Link href="/voice" className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#c6f17e] px-4 py-2.5 text-sm font-bold text-[#153a2d] transition hover:bg-[#d5f69a]">
+            <Mic className="h-4 w-4" aria-hidden="true" /> Open the counter
+          </Link>
+        </div>
+      </section>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Today&apos;s Hisaab</h1>
-          <p className="text-sm text-[var(--text-secondary)]">
-            {shopName} · {todayStr}
-          </p>
+          <h2 className="text-xl font-bold tracking-tight">Today&apos;s Hisaab</h2>
+          <p className="text-sm text-[var(--text-secondary)]">{shopName}</p>
         </div>
         <div className="flex items-center gap-2.5">
           <button

@@ -668,8 +668,7 @@ Maintain `.env.example` with placeholder values, such as:
 NODE_ENV=development
 APP_PORT=3000
 
-# Optional provider configuration
-WISPR_FLOW_API_KEY=
+# Optional provider configuration (only add variables for integrations that are implemented and verified)
 SPEECH_PROVIDER_API_KEY=
 LLM_API_KEY=
 

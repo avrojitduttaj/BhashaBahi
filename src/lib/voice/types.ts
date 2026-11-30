@@ -11,17 +11,10 @@ export type VoiceInputStatus =
   | "error"
   | "unavailable";
 
-export type VoiceSource = "wispr-flow" | "wispr-desktop" | "browser-speech" | "manual";
+export type VoiceSource = "wispr-desktop" | "browser-speech" | "manual";
 
 export interface VoiceTranscript {
   text: string;
   source: VoiceSource;
   receivedAt: string;
-}
-
-export interface VoiceProviderStatus {
-  wisprFlowApiConfigured: boolean;
-  wisprFlowEndpoint: string;
-  supportedLanguages: string[];
-  note: string;
 }

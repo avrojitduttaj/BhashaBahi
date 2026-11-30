@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
@@ -14,13 +14,10 @@ import {
 } from "lucide-react";
 import type { AssistantInterpretResponse } from "@/lib/assistant/router";
 import { formatINR } from "@/lib/money/paise";
-import type { VoiceProviderStatus, VoiceSource } from "@/lib/voice/types";
-import { encodePcm16WavBase64, resampleTo16kHz } from "@/lib/voice/wav-encoder";
 
 type AssistantState =
   | "ready"
   | "listening"
-  | "processing_speech"
   | "understanding"
   | "clarification"
   | "preview"
@@ -43,8 +40,7 @@ export function UniversalVoiceAssistant() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<AssistantState>("ready");
-  const [providerStatus, setProviderStatus] = useState<VoiceProviderStatus | null>(null);
-  const [activeSource, setActiveSource] = useState<VoiceSource>("manual");
+  const [speechLanguage, setSpeechLanguage] = useState<"hi-IN" | "en-IN">("hi-IN");
   const [transcript, setTranscript] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -56,31 +52,24 @@ export function UniversalVoiceAssistant() {
   const [execResult, setExecResult] = useState<Record<string, unknown> | null>(null);
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const pcmChunksRef = useRef<Float32Array[]>([]);
 
   useEffect(() => {
-    if (!open) return;
-    fetch("/api/voice/status")
-      .then((r) => r.json())
-      .then((d: VoiceProviderStatus) => setProviderStatus(d))
-      .catch(() => {});
-  }, [open]);
-
-  const stopStreams = useCallback(() => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
-    }
-    if (audioCtxRef.current) {
-      void audioCtxRef.current.close().catch(() => {});
-      audioCtxRef.current = null;
-    }
+    const openAssistant = (event: Event) => {
+      const initialTranscript = (event as CustomEvent<string>).detail;
+      if (initialTranscript) {
+        setTranscript(initialTranscript);
+        setResponse(null);
+        setClarifications({});
+        setErrorMsg(null);
+        setState("ready");
+      }
+      setOpen(true);
+    };
+    window.addEventListener("bhashabahi:open-assistant", openAssistant);
+    return () => window.removeEventListener("bhashabahi:open-assistant", openAssistant);
   }, []);
 
   const resetAssistant = () => {
-    stopStreams();
     recognitionRef.current?.stop();
     setState("ready");
     setTranscript("");
@@ -91,32 +80,15 @@ export function UniversalVoiceAssistant() {
     setExecResult(null);
   };
 
-  const startCapture = async () => {
+  const cancelProposal = () => {
+    setState("ready");
+    setResponse(null);
+    setClarifications({});
     setErrorMsg(null);
-    if (providerStatus?.wisprFlowApiConfigured) {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        streamRef.current = stream;
-        const ctx = new AudioContext();
-        audioCtxRef.current = ctx;
-        const src = ctx.createMediaStreamSource(stream);
-        const proc = ctx.createScriptProcessor(4096, 1, 1);
-        pcmChunksRef.current = [];
-        proc.onaudioprocess = (e) => {
-          pcmChunksRef.current.push(new Float32Array(e.inputBuffer.getChannelData(0)));
-        };
-        src.connect(proc);
-        proc.connect(ctx.destination);
-        setActiveSource("wispr-flow");
-        setState("listening");
-      } catch {
-        stopStreams();
-        setState("error");
-        setErrorMsg("Microphone access denied. Please type or dictate into the transcript box.");
-      }
-      return;
-    }
+  };
 
+  const startCapture = () => {
+    setErrorMsg(null);
     const win = window as unknown as {
       SpeechRecognition?: new () => SpeechRecognitionLike;
       webkitSpeechRecognition?: new () => SpeechRecognitionLike;
@@ -129,7 +101,7 @@ export function UniversalVoiceAssistant() {
     }
 
     const rec = new SpeechCtor();
-    rec.lang = "en-IN";
+    rec.lang = speechLanguage;
     rec.interimResults = true;
     rec.continuous = false;
     recognitionRef.current = rec;
@@ -147,52 +119,13 @@ export function UniversalVoiceAssistant() {
     rec.onend = () => {
       setState((prev) => (prev === "listening" ? "ready" : prev));
     };
-    setActiveSource("browser-speech");
     setState("listening");
     rec.start();
   };
 
-  const stopCapture = async () => {
-    if (activeSource === "wispr-flow") {
-      const sr = audioCtxRef.current?.sampleRate ?? 48000;
-      const chunks = pcmChunksRef.current;
-      stopStreams();
-      if (chunks.length === 0) {
-        setState("error");
-        setErrorMsg("No audio captured.");
-        return;
-      }
-      setState("processing_speech");
-      const total = chunks.reduce((s, c) => s + c.length, 0);
-      const merged = new Float32Array(total);
-      let off = 0;
-      for (const c of chunks) {
-        merged.set(c, off);
-        off += c.length;
-      }
-      const b64 = encodePcm16WavBase64(resampleTo16kHz(merged, sr), 16000);
-      try {
-        const res = await fetch("/api/voice/transcribe", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ audioBase64: b64, language: ["hi", "en"] }),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          setState("error");
-          setErrorMsg(data.error ?? "Transcription failed.");
-          return;
-        }
-        setTranscript(data.text);
-        setState("ready");
-      } catch {
-        setState("error");
-        setErrorMsg("Network error during speech transcription.");
-      }
-    } else {
-      recognitionRef.current?.stop();
-      setState("ready");
-    }
+  const stopCapture = () => {
+    recognitionRef.current?.stop();
+    setState("ready");
   };
 
   const interpret = async (overrideClarifications?: Record<string, unknown>) => {
@@ -254,10 +187,13 @@ export function UniversalVoiceAssistant() {
       if (response.kind === "confirmation") {
         payload = response.executePayload;
       } else if (response.kind === "sale_proposal") {
-        const cashPaise = Math.min(
-          Math.max(0, Math.round((Number.parseFloat(cashRupees) || 0) * 100)),
-          response.proposal.billTotalPaise
-        );
+        const enteredCash = Number.parseFloat(cashRupees);
+        const cashPaise = Math.round((Number.isFinite(enteredCash) ? enteredCash : 0) * 100);
+        if (cashPaise < 0 || cashPaise > response.proposal.billTotalPaise) {
+          setState("preview");
+          setErrorMsg(`Cash must be between ₹0 and ${formatINR(response.proposal.billTotalPaise)}. Correct the amount before confirming.`);
+          return;
+        }
         payload = {
           type: "create_sale",
           idempotencyKey: saleIdempotencyKey,
@@ -343,7 +279,6 @@ export function UniversalVoiceAssistant() {
                 State:{" "}
                 {state === "ready" && "Ready to listen"}
                 {state === "listening" && "Sun raha hoon... (Listening)"}
-                {state === "processing_speech" && "Processing speech..."}
                 {state === "understanding" && "Understanding command..."}
                 {state === "clarification" && "Clarification required"}
                 {state === "preview" && "Waiting for confirmation"}
@@ -351,19 +286,18 @@ export function UniversalVoiceAssistant() {
                 {state === "success" && "Completed"}
                 {state === "error" && "Error"}
               </span>
-              <span>
-                {providerStatus?.wisprFlowApiConfigured ? "Wispr Flow API" : "Web Speech / Text"}
-              </span>
+              <span>Wispr Flow dictation or browser speech</span>
             </div>
 
             {/* Mic + Transcript */}
             {state !== "success" && (
               <div className="space-y-3">
-                <div className="flex items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
-                    onClick={state === "listening" ? () => void stopCapture() : () => void startCapture()}
-                    disabled={state === "processing_speech" || state === "understanding" || state === "executing"}
+                    onClick={state === "listening" ? stopCapture : startCapture}
+                    disabled={state === "understanding" || state === "executing"}
+                    aria-label={state === "listening" ? "Stop browser speech recognition" : "Start browser speech recognition"}
                     className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold min-h-[44px] ${
                       state === "listening"
                         ? "bg-[var(--danger)] text-white"
@@ -378,7 +312,7 @@ export function UniversalVoiceAssistant() {
                     ) : (
                       <>
                         <Mic className="h-4 w-4" aria-hidden="true" />
-                        <span>Speak</span>
+                        <span>Browser speech</span>
                       </>
                     )}
                   </button>
@@ -398,6 +332,12 @@ export function UniversalVoiceAssistant() {
                   </button>
                 </div>
 
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="text-[var(--text-secondary)]">Speech language</span>
+                  <button type="button" onClick={() => setSpeechLanguage("hi-IN")} aria-pressed={speechLanguage === "hi-IN"} className={`rounded-full px-3 py-1.5 font-semibold ${speechLanguage === "hi-IN" ? "bg-[var(--primary)] text-[var(--primary-foreground)]" : "bg-[var(--surface-muted)]"}`}>हिन्दी</button>
+                  <button type="button" onClick={() => setSpeechLanguage("en-IN")} aria-pressed={speechLanguage === "en-IN"} className={`rounded-full px-3 py-1.5 font-semibold ${speechLanguage === "en-IN" ? "bg-[var(--primary)] text-[var(--primary-foreground)]" : "bg-[var(--surface-muted)]"}`}>English</button>
+                </div>
+
                 <textarea
                   rows={2}
                   aria-label="Voice transcript"
@@ -410,6 +350,19 @@ export function UniversalVoiceAssistant() {
                   placeholder='Try: "Aaj kitni bikri hui?", "Ravi ne ₹100 udhaar wapas kiya", "Toor dal ka stock kitna bacha hai?"'
                   className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 text-sm"
                 />
+                <p className="text-xs leading-5 text-[var(--text-secondary)]">For Wispr Flow, focus this field, start Flow with your device shortcut, speak, then review the inserted text. The mic button uses browser speech recognition and is a separate fallback.</p>
+                <div className="flex flex-wrap gap-2" aria-label="Example commands">
+                  {[
+                    "Ravi ko do atta packet diye, dono ka total 120 rupaye. Ek oil 180 rupaye ka diya. Ravi ne 100 cash diya, baaki udhaar.",
+                    "Ravi ne pichhle udhar ke 100 rupaye cash diye.",
+                    "Aaj 24 atta packet aaye, stock mein add karo.",
+                    "Aaj kitni bikri hui?",
+                  ].map((example, index) => (
+                    <button key={example} type="button" onClick={() => { setTranscript(example); setResponse(null); setClarifications({}); setErrorMsg(null); setState("ready"); }} className="rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-1.5 text-left text-[11px] font-medium hover:border-[var(--primary)]">
+                      {index === 0 ? "Sample sale" : index === 1 ? "Repayment" : index === 2 ? "Stock-in" : "Today’s hisaab"}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
 
@@ -553,7 +506,7 @@ export function UniversalVoiceAssistant() {
                   <button
                     type="button"
                     disabled={state === "executing"}
-                    onClick={() => setState("ready")}
+                    onClick={cancelProposal}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-sm font-medium min-h-[44px]"
                   >
                     <XCircle className="h-4 w-4" aria-hidden="true" />
@@ -577,6 +530,9 @@ export function UniversalVoiceAssistant() {
                     <div key={it.itemKey} className="flex justify-between">
                       <span>
                         {it.productName} × {it.quantity} {it.unit}
+                        {it.pricingMode === "line_total" && it.unitPricePaise !== null && (
+                          <span className="block text-[11px] text-[var(--text-secondary)]">{formatINR(it.unitPricePaise)} each · combined price stated</span>
+                        )}
                       </span>
                       <span className="font-semibold tabular-nums">{formatINR(it.lineTotalPaise)}</span>
                     </div>
@@ -584,6 +540,21 @@ export function UniversalVoiceAssistant() {
                   <div className="border-t border-[var(--border)] pt-1.5 flex justify-between font-bold">
                     <span>Bill Total</span>
                     <span className="tabular-nums">{formatINR(response.proposal.billTotalPaise)}</span>
+                  </div>
+                  <div className="flex justify-between text-xs text-[var(--text-secondary)]">
+                    <span>Cash received</span><span>{formatINR(Math.max(0, Math.round((Number.parseFloat(cashRupees) || 0) * 100)))}</span>
+                  </div>
+                  <div className="flex justify-between text-xs text-[var(--warning)]">
+                    <span>Customer credit</span><span>{formatINR(Math.max(0, response.proposal.billTotalPaise - Math.round((Number.parseFloat(cashRupees) || 0) * 100)))}</span>
+                  </div>
+                  <div className="border-t border-[var(--border)] pt-2 space-y-1">
+                    <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">Stock after sale</div>
+                    {response.proposal.items.map((it) => (
+                      <div key={`stock-${it.itemKey}`} className="flex justify-between text-xs">
+                        <span>{it.productName}</span>
+                        <span>{it.availableStock} → {it.availableStock - it.quantity} {it.unit}</span>
+                      </div>
+                    ))}
                   </div>
                   <div className="flex items-center justify-between pt-1">
                     <label htmlFor="ua-cash-input" className="text-xs font-medium text-[var(--success)]">
@@ -613,7 +584,7 @@ export function UniversalVoiceAssistant() {
                   <button
                     type="button"
                     disabled={state === "executing"}
-                    onClick={() => setState("ready")}
+                    onClick={cancelProposal}
                     className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-sm font-medium min-h-[44px]"
                   >
                     Cancel
@@ -647,9 +618,25 @@ export function UniversalVoiceAssistant() {
                       <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
                       <span>Saved Successfully</span>
                     </div>
-                    <pre className="text-xs bg-[var(--surface)] rounded-lg p-2.5 overflow-x-auto border border-[var(--border)]">
-                      {JSON.stringify(execResult, null, 2)}
-                    </pre>
+                    <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3 text-sm space-y-1.5">
+                      {execResult?.type === "create_sale" && <>
+                        <p><strong>Bill:</strong> {String(execResult.referenceCode ?? "Saved")}</p>
+                        <p><strong>Total:</strong> {formatINR(Number(execResult.billTotalPaise ?? 0))}</p>
+                        <p><strong>Cash:</strong> {formatINR(Number(execResult.cashReceivedPaise ?? 0))} <span className="px-1">·</span> <strong>Udhaar:</strong> {formatINR(Number(execResult.creditCreatedPaise ?? 0))}</p>
+                        {typeof execResult.newCustomerBalancePaise === "number" && <p><strong>Customer balance:</strong> {formatINR(execResult.newCustomerBalancePaise)}</p>}
+                      </>}
+                      {execResult?.type === "record_repayment" && <>
+                        <p><strong>Customer:</strong> {String(execResult.customerName ?? "Customer")}</p>
+                        <p><strong>Received:</strong> {formatINR(Number(execResult.amountPaise ?? 0))}</p>
+                        <p><strong>Remaining dues:</strong> {formatINR(Number(execResult.remainingBalancePaise ?? 0))}</p>
+                      </>}
+                      {execResult?.type === "add_stock" && <>
+                        <p><strong>Product:</strong> {String(execResult.productName ?? "Product")}</p>
+                        <p><strong>Added:</strong> +{String(execResult.quantityDelta ?? 0)} {String(execResult.unit ?? "")}</p>
+                        <p><strong>New stock:</strong> {String(execResult.newStockQuantity ?? "—")} {String(execResult.unit ?? "")}</p>
+                      </>}
+                      {!(["create_sale", "record_repayment", "add_stock"].includes(String(execResult?.type))) && <p>{String(execResult?.type ?? "Your update")} has been saved.</p>}
+                    </div>
                   </>
                 )}
 

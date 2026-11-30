@@ -79,7 +79,7 @@ export function AppShell({
         </nav>
 
         <div className="p-4 border-t border-[var(--border)] text-xs text-[var(--text-secondary)]">
-          Ledger-first bookkeeping · No barcodes
+          Speak naturally · Confirm before saving
         </div>
       </aside>
 
