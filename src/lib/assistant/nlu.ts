@@ -1,4 +1,5 @@
 import { rupeesToPaise } from "@/lib/money/paise";
+import { normalizeCommandLanguage } from "@/lib/commands/language-normalizer";
 import type { HisaabMetric, ReportPeriod } from "./schemas";
 
 export type RecognizedIntent =
@@ -145,7 +146,7 @@ function extractPeriod(lower: string): ReportPeriod {
 }
 
 function extractLeadingName(text: string): string | undefined {
-  const m = text.match(/\b([A-Za-z]+)\s+(?:ko|ka|ki|ke|ne|par)\b/i);
+  const m = text.match(/(?<![\p{L}\p{M}])([\p{L}\p{M}]+)\s+(?:ko|ka|ki|ke|ne|par)(?![\p{L}\p{M}])/iu);
   if (!m?.[1]) return undefined;
   const word = m[1].toLowerCase();
   if (
@@ -181,7 +182,7 @@ function extractQuantityAndProduct(text: string): {
 } {
   const cleaned = text
     .replace(
-      /\b(supplier\s+se|se|aaya|aaye|kam\s+karo|ghatao|badhao|stock|mein|add|karo|ka|ke|ki)\b/gi,
+      /\b(supplier\s+se|se|aaya|aaye|aaj|today|kam\s+karo|ghatao|badhao|stock|mein|add|karo|ka|ke|ki|hai)\b/gi,
       " "
     )
     .replace(/\s+/g, " ")
@@ -242,7 +243,7 @@ function extractQuantityAndProduct(text: string): {
  * Evaluates full-utterance semantics rather than isolated keywords.
  */
 export function classifyIntent(rawTranscript: string): RecognizedIntent {
-  const transcript = rawTranscript.trim();
+  const transcript = normalizeCommandLanguage(rawTranscript);
   const lower = transcript.toLowerCase();
 
   // 1. Expense module check (not yet implemented)

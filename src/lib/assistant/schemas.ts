@@ -95,8 +95,14 @@ export const AssistantInterpretRequestSchema = z.object({
       phone: z.string().optional(),
       productName: z.string().optional(),
       unit: z.string().optional(),
-      sellingPriceRupees: z.number().nonnegative().optional(),
-      openingStock: z.number().int().nonnegative().optional(),
+      sellingPriceRupees: z.preprocess(
+        (value) => (value === null ? undefined : value),
+        z.number().nonnegative().optional()
+      ),
+      openingStock: z.preprocess(
+        (value) => (value === null ? undefined : value),
+        z.number().int().nonnegative().optional()
+      ),
       createProductForStock: z.string().optional(),
       unitConfirmed: z.string().optional(),
       productSelections: z.record(z.string(), z.string()).optional(),

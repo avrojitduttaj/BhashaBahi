@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import type { AssistantInterpretResponse } from "@/lib/assistant/router";
 import { formatINR } from "@/lib/money/paise";
+import { SPEECH_LANGUAGES, type SpeechLanguageTag } from "@/lib/voice/speech-languages";
 
 type AssistantState =
   | "ready"
@@ -40,7 +41,7 @@ export function UniversalVoiceAssistant() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<AssistantState>("ready");
-  const [speechLanguage, setSpeechLanguage] = useState<"hi-IN" | "en-IN">("hi-IN");
+  const [speechLanguage, setSpeechLanguage] = useState<SpeechLanguageTag>("hi-IN");
   const [transcript, setTranscript] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -52,24 +53,30 @@ export function UniversalVoiceAssistant() {
   const [execResult, setExecResult] = useState<Record<string, unknown> | null>(null);
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const startCaptureRef = useRef<(language?: SpeechLanguageTag) => void>(() => {});
+  const interpretRef = useRef<(spokenTranscript?: string) => void>(() => {});
+  const capturedTranscriptRef = useRef("");
+  const autoInterpretSpeechRef = useRef(false);
 
   useEffect(() => {
     const openAssistant = (event: Event) => {
-      const initialTranscript = (event as CustomEvent<string>).detail;
-      if (initialTranscript) {
-        setTranscript(initialTranscript);
-        setResponse(null);
-        setClarifications({});
-        setErrorMsg(null);
-        setState("ready");
-      }
+      const detail = (event as CustomEvent<string | { transcript?: string; startListening?: boolean; language?: SpeechLanguageTag }>).detail;
+      const initialTranscript = typeof detail === "string" ? detail : detail?.transcript ?? "";
+      setTranscript(initialTranscript);
+      setResponse(null);
+      setClarifications({});
+      setErrorMsg(null);
+      setState("ready");
+      if (typeof detail === "object" && detail?.language) setSpeechLanguage(detail.language);
       setOpen(true);
+      if (typeof detail === "object" && detail?.startListening) startCaptureRef.current(detail.language);
     };
     window.addEventListener("bhashabahi:open-assistant", openAssistant);
     return () => window.removeEventListener("bhashabahi:open-assistant", openAssistant);
   }, []);
 
   const resetAssistant = () => {
+    autoInterpretSpeechRef.current = false;
     recognitionRef.current?.stop();
     setState("ready");
     setTranscript("");
@@ -81,13 +88,14 @@ export function UniversalVoiceAssistant() {
   };
 
   const cancelProposal = () => {
+    autoInterpretSpeechRef.current = false;
     setState("ready");
     setResponse(null);
     setClarifications({});
     setErrorMsg(null);
   };
 
-  const startCapture = () => {
+  const startCapture = (languageOverride?: SpeechLanguageTag) => {
     setErrorMsg(null);
     const win = window as unknown as {
       SpeechRecognition?: new () => SpeechRecognitionLike;
@@ -101,35 +109,52 @@ export function UniversalVoiceAssistant() {
     }
 
     const rec = new SpeechCtor();
-    rec.lang = speechLanguage;
+    rec.lang = languageOverride ?? speechLanguage;
     rec.interimResults = true;
     rec.continuous = false;
     recognitionRef.current = rec;
+    capturedTranscriptRef.current = "";
+    autoInterpretSpeechRef.current = true;
     rec.onresult = (ev) => {
       let txt = "";
       for (let i = 0; i < ev.results.length; i++) {
         txt += ev.results[i]?.[0]?.transcript ?? "";
       }
+      capturedTranscriptRef.current = txt.trim();
       setTranscript(txt.trim());
     };
     rec.onerror = (ev) => {
+      autoInterpretSpeechRef.current = false;
       setState("error");
       setErrorMsg(`Speech error (${ev.error}). You can edit the transcript manually.`);
     };
     rec.onend = () => {
-      setState((prev) => (prev === "listening" ? "ready" : prev));
+      const spoken = autoInterpretSpeechRef.current ? capturedTranscriptRef.current : "";
+      autoInterpretSpeechRef.current = false;
+      if (spoken) interpretRef.current(spoken);
+      else setState((prev) => (prev === "listening" ? "ready" : prev));
     };
     setState("listening");
-    rec.start();
+    try {
+      rec.start();
+    } catch {
+      autoInterpretSpeechRef.current = false;
+      setState("error");
+      setErrorMsg("Could not start the microphone. Check browser permission, or use Wispr Flow or text.");
+    }
   };
+  startCaptureRef.current = startCapture;
 
   const stopCapture = () => {
     recognitionRef.current?.stop();
     setState("ready");
   };
 
-  const interpret = async (overrideClarifications?: Record<string, unknown>) => {
-    const clean = transcript.trim();
+  const interpret = async (
+    overrideClarifications?: Record<string, unknown>,
+    transcriptOverride?: string
+  ) => {
+    const clean = (transcriptOverride ?? transcript).trim();
     if (!clean) {
       setState("error");
       setErrorMsg("Transcript is empty. Please speak or type a command.");
@@ -176,6 +201,7 @@ export function UniversalVoiceAssistant() {
       setErrorMsg("Failed to connect to assistant API.");
     }
   };
+  interpretRef.current = (spokenTranscript) => { void interpret(undefined, spokenTranscript); };
 
   const executeMutation = async () => {
     if (!response) return;
@@ -295,7 +321,7 @@ export function UniversalVoiceAssistant() {
                 <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
-                    onClick={state === "listening" ? stopCapture : startCapture}
+                    onClick={state === "listening" ? stopCapture : () => startCapture()}
                     disabled={state === "understanding" || state === "executing"}
                     aria-label={state === "listening" ? "Stop browser speech recognition" : "Start browser speech recognition"}
                     className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold min-h-[44px] ${
@@ -328,14 +354,15 @@ export function UniversalVoiceAssistant() {
                     ) : (
                       <Sparkles className="h-4 w-4" aria-hidden="true" />
                     )}
-                    <span>Understand</span>
+                    <span>Understand entry</span>
                   </button>
                 </div>
 
-                <div className="flex items-center gap-2 text-xs">
-                  <span className="text-[var(--text-secondary)]">Speech language</span>
-                  <button type="button" onClick={() => setSpeechLanguage("hi-IN")} aria-pressed={speechLanguage === "hi-IN"} className={`rounded-full px-3 py-1.5 font-semibold ${speechLanguage === "hi-IN" ? "bg-[var(--primary)] text-[var(--primary-foreground)]" : "bg-[var(--surface-muted)]"}`}>हिन्दी</button>
-                  <button type="button" onClick={() => setSpeechLanguage("en-IN")} aria-pressed={speechLanguage === "en-IN"} className={`rounded-full px-3 py-1.5 font-semibold ${speechLanguage === "en-IN" ? "bg-[var(--primary)] text-[var(--primary-foreground)]" : "bg-[var(--surface-muted)]"}`}>English</button>
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <label htmlFor="ua-speech-language" className="text-xs font-medium text-[var(--text-secondary)]">Speak in</label>
+                  <select id="ua-speech-language" value={speechLanguage} onChange={(event) => setSpeechLanguage(event.target.value as SpeechLanguageTag)} className="min-h-10 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-semibold">
+                    {SPEECH_LANGUAGES.map(({ tag, label }) => <option key={tag} value={tag}>{label}</option>)}
+                  </select>
                 </div>
 
                 <textarea
@@ -350,7 +377,7 @@ export function UniversalVoiceAssistant() {
                   placeholder='Try: "Aaj kitni bikri hui?", "Ravi ne ₹100 udhaar wapas kiya", "Toor dal ka stock kitna bacha hai?"'
                   className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 text-sm"
                 />
-                <p className="text-xs leading-5 text-[var(--text-secondary)]">For Wispr Flow, focus this field, start Flow with your device shortcut, speak, then review the inserted text. The mic button uses browser speech recognition and is a separate fallback.</p>
+                <p className="text-xs leading-5 text-[var(--text-secondary)]">Browser speech is understood automatically when you finish. For Wispr Flow, choose your language in Flow, focus this field, dictate, review the text, then tap “Understand entry.” Speech-language availability and mixed-language accuracy depend on the speech engine.</p>
                 <div className="flex flex-wrap gap-2" aria-label="Example commands">
                   {[
                     "Ravi ko do atta packet diye, dono ka total 120 rupaye. Ek oil 180 rupaye ka diya. Ravi ne 100 cash diya, baaki udhaar.",
@@ -414,9 +441,10 @@ export function UniversalVoiceAssistant() {
                     <button
                       type="button"
                       onClick={() => {
+                        const parsedNumber = Number.parseFloat(clarifyInput);
                         const val =
                           response.inputType === "number"
-                            ? Number.parseFloat(clarifyInput)
+                            ? Number.isFinite(parsedNumber) ? parsedNumber : undefined
                             : clarifyInput.trim();
                         const next = { ...clarifications, [response.clarificationKey]: val };
                         setClarifications(next);

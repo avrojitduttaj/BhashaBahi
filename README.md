@@ -2,7 +2,7 @@
 
 Voice-first bookkeeping assistant for small Indian kirana shopkeepers, built with **Next.js 15**, **PostgreSQL 16 (Database-per-Shop)**, and **Wispr Flow / Web Speech / Editable Text**.
 
-**Voice input:** Wispr Flow inserts dictated text into the focused editable command field. The in-app microphone uses browser speech recognition as a separate fallback; it is not represented as a Wispr API integration.
+**Voice input:** The Voice Counter has a prominent one-tap speech action: choose a language, speak, and the browser transcript is interpreted when you finish. The editable result still requires review and confirmation before saving. The language menu offers Hindi/Hinglish, Indian English, Bengali, Gujarati, Kannada, Malayalam, Marathi, Punjabi, Tamil, Telugu, and Urdu where the browser speech engine supports them. Common bookkeeping phrases and product words are normalized for those languages; real recognition accuracy and code-switching depend on the browser engine and must be checked on the demo device. Wispr Flow remains available as system-wide dictation into the focused editable field; it is not represented as a Wispr API integration.
 
 ---
 

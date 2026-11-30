@@ -240,7 +240,12 @@ export async function routeAssistantInterpret(
       }
     }
 
-    if (!recognized.amountPaise || recognized.amountPaise <= 0) {
+    const clarifiedAmountPaise =
+      typeof clarifications?.sellingPriceRupees === "number"
+        ? rupeesToPaise(clarifications.sellingPriceRupees)
+        : undefined;
+    const amountPaise = clarifiedAmountPaise ?? recognized.amountPaise;
+    if (!amountPaise || amountPaise <= 0) {
       return {
         kind: "clarification",
         intentLabel: "Record Repayment",
@@ -250,7 +255,16 @@ export async function routeAssistantInterpret(
       };
     }
 
-    const amountPaise = recognized.amountPaise;
+    if (amountPaise > customer!.outstandingBalancePaise) {
+      return {
+        kind: "clarification",
+        intentLabel: "Repayment Amount Check",
+        prompt: `${formatINR(amountPaise)} is more than ${customer!.name}'s current outstanding balance of ${formatINR(customer!.outstandingBalancePaise)}. Enter the amount actually received (up to ${formatINR(customer!.outstandingBalancePaise)}), or cancel.`,
+        clarificationKey: "sellingPriceRupees",
+        inputType: "number",
+      };
+    }
+
     const afterBalance = Math.max(0, customer!.outstandingBalancePaise - amountPaise);
 
     return {

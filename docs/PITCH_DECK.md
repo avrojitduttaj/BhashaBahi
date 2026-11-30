@@ -19,12 +19,12 @@
 - **Daily reality:** Mixed cash + udhaar sales, loose & packaged units (packet, bottle, kg), frequent interruptions.
 
 ## Slide 4: Solution — Voice-First Bookkeeping
-- Speak a sale in natural Hinglish: *"Ravi ko do atta packet diye, dono ka total 120 rupaye. Ek oil 180 rupaye ka diya. Ravi ne 100 cash diya, baaki udhaar."*
-- BhashaBahi transcribes, resolves shop catalogue & customer, asks focused clarifications on ambiguity, and requires **explicit confirmation** before writing to the ledger.
+- Choose a speech language, tap **Speak your entry**, and say what happened. English terms can be mixed into the selected Indian language.
+- Browser speech is interpreted when the utterance ends. Wispr Flow dictation and typed text remain editable and use **Understand entry**.
+- BhashaBahi resolves shop catalogue & customer, asks focused clarifications on ambiguity, and requires **explicit confirmation** before writing to the ledger.
 
-## Slide 5: Core Product Journey (Implemented in Round 2)
-- Voice Input → Editable Transcript → Zod-Validated Interpretation → Deterministic Paise Calculation → Editable Preview → Explicit Confirmation → Atomic PostgreSQL Commit → Updated Hisaab, Stock & Khata.
-
+## Slide 5: Core Product Journey
+- Voice Input → Editable Transcript → Command Interpretation → Deterministic Paise Calculation → Editable Preview → Explicit Confirmation → Atomic PostgreSQL Commit → Updated Hisaab, Stock & Khata.
 ## Slide 6: Addressable Market (Transparent Assumptions)
 - **TAM (India Kirana / Unorganized Grocery):** Widely cited industry estimates place India's kirana stores at ~12–13 million outlets (assumption: 12M stores).
 - **SAM (Smartphone-enabled urban & semi-urban kiranas):** Assuming ~40% (~4.8M stores) actively use smartphones for UPI/WhatsApp business workflows.
@@ -32,20 +32,17 @@
 - *Note: Figures above are transparent market-sizing assumptions for pilot planning, not claimed customer adoption.*
 
 ## Slide 7: Third-Party Dependencies & Risks
-- **Wispr Flow (Voice Interface API & Desktop Dictation):**
-  - *Capabilities:* 100+ languages including Hindi & Hinglish; 16 kHz mono 16-bit PCM WAV REST/WebSocket API.
-  - *Cost & Access:* Consumer Free tier (2,000 words/week), Pro ($12–15/user/mo); Developer API requires organization approval.
-  - *Risks:* Connectivity dependency, API approval/quota limits, audio latency in noisy shops.
+- **Wispr Flow:** Used as system-wide dictation into the focused editable command field. The app does not upload microphone audio to a Wispr API.
+- **Browser SpeechRecognition:** The in-app mic offers Hindi/Hinglish, Indian English, Bengali, Gujarati, Kannada, Malayalam, Marathi, Punjabi, Tamil, Telugu, and Urdu locale choices where the browser speech engine supports them.
+- **Language limitation:** Common shop command phrases and number words are normalized for these languages; speech accuracy, code-switching, and locale availability depend on the selected speech engine and still need device-level evaluation.
 - **PostgreSQL:** Persistent relational storage with ACID transactions (self-hosted in Docker or managed in cloud).
 
-## Slide 8: Fallback & Degraded-Mode Strategy
-- **4-Tier Honest Input Hierarchy:**
-  1. Wispr Flow system-wide dictation inserts text into the focused command field
-  2. Wispr Flow System-Wide Desktop Dictation
-  3. Browser Web Speech API (`SpeechRecognition`, explicitly labeled)
-  4. Editable Text Input (always available, zero credentials required)
-- App starts cleanly via `docker compose up` with **zero** external API keys.
-
+## Slide 8: Voice Entry & Fallback
+1. One-tap browser speech CTA starts listening in the selected language and interprets the transcript when speech ends.
+2. Wispr Flow system-wide dictation inserts text into the editable command field.
+3. Manual text remains available when speech is unavailable.
+- Every path shows a review step; the app never saves a financial change without confirmation.
+- App starts cleanly via Docker Compose with **zero** speech-provider API keys.
 ## Slide 9: Security & Financial Integrity
 - **Database-per-Shop Isolation:** Separate PostgreSQL database & role per shop (`bhashabahi_shop_a`, `bhashabahi_shop_b`), routed by a fail-closed server-side `TenantRouter`.
 - **Exact Money:** Integer paise arithmetic (no floats), atomic transactions, and idempotency keys preventing duplicate bills.
@@ -56,5 +53,5 @@
 - **Phase 3:** Freemium model (free core ledger; paid subscription for multi-staff & cloud backup, pending pilot validation).
 
 ## Slide 11: Prototype Status & Next Steps
-- **Implemented Today:** End-to-end voice-to-sale workflow, Wispr Flow PCM WAV adapter + fallbacks, ambiguity clarification, atomic PostgreSQL persistence, database-per-shop isolation, Today's Hisaab, Transactions, Stock, and Khata views.
-- **Next:** Voice-driven repayments, stock-in, and field pilot with real kirana shopkeepers.
+- **Implemented:** Voice-first sale review and confirmation, one-tap speech entry, multilingual locale choices with common-command normalization, Wispr Flow text dictation, atomic PostgreSQL persistence, database-per-shop isolation, Today's Hisaab, Transactions, Stock, and Khata views.
+- **Still to verify:** Real speech recognition and mixed-language accuracy on the submission device; end-to-end locale coverage with representative shop commands.

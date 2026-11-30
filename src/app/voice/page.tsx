@@ -1,8 +1,9 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { ArrowUpRight, BookOpen, Boxes, Mic, RotateCcw, Sparkles } from "lucide-react";
 import { AuthenticatedPageShell } from "@/components/layout/AuthenticatedPageShell";
+import { SPEECH_LANGUAGES, type SpeechLanguageTag } from "@/lib/voice/speech-languages";
 
 const COMMANDS = [
   {
@@ -32,8 +33,9 @@ const COMMANDS = [
 ];
 
 function CommandDesk() {
-  const openAssistant = (transcript = "") => {
-    window.dispatchEvent(new CustomEvent("bhashabahi:open-assistant", { detail: transcript }));
+  const [voiceLanguage, setVoiceLanguage] = useState<SpeechLanguageTag>("hi-IN");
+  const openAssistant = (transcript = "", startListening = false, language = voiceLanguage) => {
+    window.dispatchEvent(new CustomEvent("bhashabahi:open-assistant", { detail: { transcript, startListening, language } }));
   };
 
   return (
@@ -48,12 +50,18 @@ function CommandDesk() {
             Your shop runs on conversation.
           </h1>
           <p className="mt-4 max-w-lg text-sm leading-6 text-white/75 sm:text-base">
-            Speak or type what happened. BhashaBahi prepares the entry, shows the numbers, and waits for your confirmation before saving.
+            Say what happened in your own language. BhashaBahi prepares the entry, shows the numbers, and waits for your confirmation before saving.
           </p>
-          <button type="button" onClick={() => openAssistant()} className="mt-7 inline-flex min-h-12 items-center gap-2 rounded-xl bg-[#c6f17e] px-5 py-3 text-sm font-bold text-[#153a2d] shadow-sm transition hover:bg-[#d5f69a]">
-            <Mic className="h-4 w-4" aria-hidden="true" /> Open voice counter <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-          </button>
-          <p className="mt-3 text-xs text-white/55">Hindi, English, or Hinglish · Review before every save</p>
+          <div className="mt-7 flex flex-wrap items-center gap-3">
+            <label htmlFor="voice-entry-language" className="sr-only">Choose the language you will speak</label>
+            <select id="voice-entry-language" value={voiceLanguage} onChange={(event) => setVoiceLanguage(event.target.value as SpeechLanguageTag)} className="min-h-14 rounded-xl border border-white/20 bg-white px-4 py-3 text-sm font-semibold text-[#153a2d]">
+              {SPEECH_LANGUAGES.map(({ tag, label }) => <option key={tag} value={tag}>{label}</option>)}
+            </select>
+            <button type="button" onClick={() => openAssistant("", true)} className="inline-flex min-h-14 items-center gap-3 rounded-xl bg-[#c6f17e] px-6 py-3.5 text-base font-bold text-[#153a2d] shadow-sm transition hover:bg-[#d5f69a] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+              <Mic className="h-5 w-5" aria-hidden="true" /> Tap to speak your entry <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+          <p className="mt-3 text-xs text-white/70">Choose your language, then speak · The entry is understood when you finish · Review before saving</p>
         </div>
       </section>
 
@@ -61,7 +69,7 @@ function CommandDesk() {
         <div className="flex items-end justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold tracking-tight">Start with what happened</h2>
-            <p className="mt-1 text-sm text-[var(--text-secondary)]">Choose an example to open it in the command desk. Edit it before processing.</p>
+            <p className="mt-1 text-sm text-[var(--text-secondary)]">Prefer a guided backup? Choose an example, edit it, and then process it.</p>
           </div>
           <span className="hidden rounded-full bg-[var(--surface-muted)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] sm:inline">No changes until you confirm</span>
         </div>

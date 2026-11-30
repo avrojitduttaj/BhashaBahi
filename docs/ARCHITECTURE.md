@@ -36,6 +36,7 @@ Voice Input (Wispr Flow dictation into the focused field / Browser Speech / Manu
 
 - **Wispr Flow dictation:** The user focuses the editable command field, starts Wispr Flow using its device shortcut, speaks, and reviews the inserted transcript. This is the primary supported Wispr workflow.
 - **Browser Speech Recognition:** The separate microphone control uses the browser's `SpeechRecognition` implementation when available. The UI labels this as browser speech, not Wispr Flow.
+- **Language choices:** The browser-mic selector includes Hindi/Hinglish, Indian English, Bengali, Gujarati, Kannada, Malayalam, Marathi, Punjabi, Tamil, Telugu, and Urdu. Common shop terms, number words, units, and seeded product names are normalized for interpretation; browser locale availability and recognition quality vary.
 - **Manual text:** The command field remains editable and usable when speech input is unavailable.
 - There is no server-side audio upload/transcription adapter. A previously documented private Wispr endpoint was not verifiable in official documentation and has been removed.
 
@@ -43,7 +44,7 @@ Voice Input (Wispr Flow dictation into the focused field / Browser Speech / Manu
 
 - `src/lib/money/` — Exact integer-paise arithmetic and `₹` Indian currency formatting.
 - `src/lib/validation/` — Zod schemas for commands, sale confirmation, and API payloads.
-- `src/lib/commands/` — Hinglish/Hindi/English command parser and proposal builder.
+- Command parsing includes English/Hindi/Hinglish, common Indian-language phrase normalization, and deterministic proposal building. Normalization is parse-only; transaction records keep the original transcript.
 - `src/lib/business/` — Entity resolver, ambiguity detector, deterministic sale calculator.
 - `src/lib/db/` — Control-plane client, secret provider, tenant router, SQL migrations, seeders.
 - `src/lib/auth/` — Signed session cookies, password/demo auth, RBAC checks.

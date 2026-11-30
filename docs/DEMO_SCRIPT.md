@@ -8,13 +8,14 @@
 
 ## 0:20–0:45 — Wispr Flow & Honest Voice Input
 - Navigate to **Voice Counter** (`/voice`).
-- Choose **Record a sale** to open the shared command desk with the editable sample utterance.
-- Demonstrate Wispr Flow dictation by focusing the transcript field and dictating with the desktop/mobile Flow shortcut. Explain that the separate mic button is browser speech recognition.
+- Select the language being spoken, then tap **Tap to speak your entry**. The mic starts immediately; when speech ends, BhashaBahi interprets the transcript and opens the review.
+- Keep the transcript editable and identify the actual input mechanism used in this recording. Recognition and mixed-language accuracy depend on the browser speech engine.
+- If browser speech is unavailable, use Wispr Flow system-wide dictation into the transcript field, then tap **Understand entry**.
 - Keep the transcript editable and identify the actual input mechanism used in this recording.
 
 ## 0:45–1:25 — Sample Sale & Editable Transcript
 - Speak: *"Ravi ko do atta packet diye, dono ka total 120 rupaye. Ek oil 180 rupaye ka diya. Ravi ne 100 cash diya, baaki udhaar."*
-- Review and edit the inserted transcript, then click **Understand**.
+- Review and edit the inserted transcript, then use automatic speech interpretation, or click **Understand entry** for Wispr Flow or typed text.
 - Show the structured **Sale Review & Confirmation** screen:
   - Customer: Ravi
   - Atta: 2 packets → ₹120

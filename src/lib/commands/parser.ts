@@ -1,4 +1,5 @@
 import { rupeesToPaise } from "@/lib/money/paise";
+import { normalizeCommandLanguage } from "./language-normalizer";
 import type { ParsedCommand } from "@/lib/validation/commands";
 
 const NUMBER_WORDS: Record<string, number> = {
@@ -77,13 +78,14 @@ function extractRupeesAmount(clause: string): number | undefined {
 }
 
 export function parseVoiceTranscript(rawTranscript: string): ParsedCommand {
-  const transcript = rawTranscript.trim();
+  const originalTranscript = rawTranscript.trim();
+  const transcript = normalizeCommandLanguage(originalTranscript);
   const lower = transcript.toLowerCase();
 
   // 1. Check read-only inventory query
   if (/\b(kitna|kitni|stock|bacha|bache|available)\b/i.test(lower) && !/\b(diye|diya|becha|sale|cash|udhaar)\b/i.test(lower)) {
     if (/\b(low\s*stock|kam\s*stock)\b/i.test(lower)) {
-      return { type: "check_low_stock", transcript };
+      return { type: "check_low_stock", transcript: originalTranscript };
     }
     const cleaned = lower
       .replace(/\b(kitna|kitni|stock|bacha|bache|hai|hain|available|check|batao)\b/gi, "")
@@ -91,19 +93,19 @@ export function parseVoiceTranscript(rawTranscript: string): ParsedCommand {
       .trim();
     return {
       type: "check_inventory",
-      transcript,
+      transcript: originalTranscript,
       productName: cleaned || transcript,
     };
   }
 
   // 2. Check repayment (explicitly distinct from sales)
   if (/\b(chukaya|wapas|vaapas|repay|repayment|jama\s*kiya|purana\s*udhaar)\b/i.test(lower)) {
-    const custMatch = transcript.match(/^([A-Za-z]+)\s+ne\b/i);
+    const custMatch = transcript.match(/^([\p{L}\p{M}]+)\s+ne\b/iu);
     const amountPaise = extractRupeesAmount(transcript) ?? 0;
     if (custMatch?.[1] && amountPaise > 0) {
       return {
         type: "record_repayment",
-        transcript,
+        transcript: originalTranscript,
         customerName: custMatch[1],
         amountPaise,
       };
@@ -113,8 +115,8 @@ export function parseVoiceTranscript(rawTranscript: string): ParsedCommand {
   // 3. Parse sale command
   // Extract customer name: "<Name> ko ..." or "<Name> ne ..."
   let customerName: string | undefined;
-  const koMatch = transcript.match(/\b([A-Za-z]+)\s+ko\b/i);
-  const neMatch = transcript.match(/\b([A-Za-z]+)\s+ne\b/i);
+  const koMatch = transcript.match(/(?<![\p{L}\p{M}])([\p{L}\p{M}]+)\s+ko(?![\p{L}\p{M}])/iu);
+  const neMatch = transcript.match(/(?<![\p{L}\p{M}])([\p{L}\p{M}]+)\s+ne(?![\p{L}\p{M}])/iu);
   if (koMatch?.[1]) {
     customerName = koMatch[1];
   } else if (neMatch?.[1]) {
@@ -158,7 +160,7 @@ export function parseVoiceTranscript(rawTranscript: string): ParsedCommand {
     }
 
     // Strip leading "<Customer> ko" if present
-    const withoutCustomer = clause.replace(/^\s*[A-Za-z]+\s+ko\s+/i, "").trim();
+    const withoutCustomer = clause.replace(/^\s*[\p{L}\p{M}]+\s+ko\s+/iu, "").trim();
     const parts = withoutCustomer.split(",").map((p) => p.trim()).filter(Boolean);
 
     // Usually part[0] has "<qty> <product> [<unit>] [diye/diya]", part[1] has price e.g. "dono ka total 120 rupaye"
@@ -262,7 +264,7 @@ export function parseVoiceTranscript(rawTranscript: string): ParsedCommand {
 
   return {
     type: "create_sale",
-    transcript,
+    transcript: originalTranscript,
     customerName,
     items: items.length > 0 ? items : [{ rawProductText: transcript, quantity: 1, priceMeaning: "catalogue" }],
     cashReceivedPaise,

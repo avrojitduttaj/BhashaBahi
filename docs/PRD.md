@@ -67,7 +67,7 @@ It must not sacrifice financial correctness for conversational convenience.
 | G-03 | Low interaction friction | Minimize unnecessary typing, navigation, and repeated form entry. |
 | G-04 | Shopkeeper control | Users can inspect, correct, confirm, or cancel proposed transactions. |
 | G-05 | Trustworthy records | Financial changes are persisted and traceable. |
-| G-06 | Indian retail context | Support rupee formatting, familiar shopkeeping terminology, and Hindi/English/Hinglish where technically supported. |
+| G-06 | Indian retail context | Support rupee formatting, familiar shopkeeping terminology, and speech entry in a shopkeeper's preferred Indian language with English code-switching where the selected speech and command providers support it. |
 | G-07 | Reproducible prototype | Reviewers can start the application through Docker Compose without real API keys. |
 | G-08 | Extensible architecture | Voice providers can be changed without rewriting bookkeeping logic. |
 
@@ -389,6 +389,10 @@ The dashboard and history must read the persisted result rather than a temporary
 **FR-VOICE-009:** The main application shall load when optional speech-provider credentials are missing.
 
 **FR-VOICE-010:** A provider's actual supported languages and limitations shall be documented accurately.
+
+**FR-VOICE-011:** The primary voice action shall be immediately visible and start genuine speech capture in the selected locale. When capture ends, the application shall interpret the transcript and show an editable review; it shall not commit a financial change without explicit confirmation.
+
+**FR-VOICE-012:** The user shall be able to choose a speech locale, use English terms within a supported Indian-language command, and correct the resulting transcript. A locale choice must not imply that every browser or speech engine supports that language or code-switching pattern.
 
 ## 6.2 Wispr Flow
 

@@ -2,12 +2,13 @@
 
 ## Current verification — 2026-11-30
 
-- **TypeScript:** `node .\node_modules\typescript\bin\tsc --noEmit` — passed after the production build completed.
-- **Unit and mocked tenant-isolation suite:** `node .\node_modules\vitest\vitest.mjs run` — 31 passed; 4 real PostgreSQL tests skipped.
-- **Production build:** `node .\node_modules\next\dist\bin\next build` — passed outside the restricted sandbox; all 19 routes compiled with no lint warnings.
-- **Diff hygiene:** `git diff --check` — passed.
-- **Docker runtime:** Not available; `docker info` could not connect to `dockerDesktopLinuxEngine`.
-- **Live speech:** Not demonstrated in this environment. The supported Wispr path is Flow dictation into the focused editable field; browser speech is a separate fallback.
+- **TypeScript:** `node .\node_modules\typescript\bin\tsc --noEmit` — passed for the current voice-first branch.
+- **Repayment demo:** Against the rebuilt local app, `रवि ने 100 रुपए का उधार वापस किया` returned a repayment amount clarification because Ravi has ₹10 outstanding; entering ₹10 returned the expected confirmation preview. Null numeric clarification fields no longer cause a request-validation error.
+- **Docker production build/runtime:** `docker compose up --build -d` completed successfully; all 19 Next routes built, app container restarted, and PostgreSQL reported Healthy.
+- **Locale parsing smoke checks:** Manually exercised Bengali, Gujarati, and Tamil sale examples, a repayment example, a Gujarati stock-in, and a Bengali daily-sales query. These were focused smoke checks, not the automated suite.
+- **Unit suite:** The previous snapshot had 31 passed and 4 PostgreSQL tests skipped; the suite was not rerun against this branch.
+- **Diff hygiene:** `git diff --check` — passed after the verification-note update (only Git line-ending warnings).
+- **Live speech:** Browser speech and on-device recognition have not been demonstrated. Wispr Flow inserts dictation into the focused editable field. Eleven speech locale choices are exposed; actual locale/mixed-language recognition varies by browser and device.
 - **Correction to earlier report:** The documented `platform-api.wisprflow.ai/api/v1/dash/api` raw-audio integration was not verifiable in official Wispr docs and has been removed. Do not use the historical REST API verification claims below as current facts.
 
 **Last verified:** 2026-11-30
@@ -16,7 +17,7 @@
 
 ## 1. Earlier Automated Verification (2026-11-29)
 
-The detailed results below record the earlier verification pass. They are not claims that the PostgreSQL integration suite or Docker app runtime was rerun on 2026-11-30. The current run above is authoritative for this build.
+The detailed results below record earlier verification passes. They are not claims that the PostgreSQL integration suite or browser E2E flow was rerun on this branch. The current run above is authoritative for this build.
 
 ### TypeScript Strict Check
 - **Command:** `.\node_modules\.bin\tsc --noEmit` (equivalent to `pnpm typecheck`)
@@ -50,6 +51,6 @@ The detailed results below record the earlier verification pass. They are not cl
 
 ## 2. Checks Not Completed / Blocked by Environment
 
-- **Docker Compose App Runtime (`docker compose up --build -d`):** The earlier Docker image `next build` stage compiled and built 21 routes, but Docker Desktop crashed during the runner image copy (`Error response from daemon: Docker Desktop is unable to start`), preventing final container startup. The current source build contains 19 routes; Docker runtime remains unverified.
-- **Playwright Browser End-to-End (`pnpm test:e2e`):** `e2e/bhashabahi.spec.ts` and `playwright.config.ts` are written and Chromium is installed, but execution could not run because Docker Desktop (which hosts the PostgreSQL and app containers) stopped on the host.
-- **Live Wispr Flow Dictation Test:** Not run in this environment. Verify Flow dictation into the focused command field on the submission device; browser speech and editable text are separate fallbacks.
+- **Database-backed walkthrough:** Containers are running, but signing in and completing persisted sale/repayment/stock-in flows after restart has not been verified in this branch.
+- **Playwright Browser End-to-End (`pnpm test:e2e`):** `e2e/bhashabahi.spec.ts` and `playwright.config.ts` are present. It was not run on this branch.
+- **Live speech and locale accuracy:** Not tested on the submission device. Confirm microphone recognition, editable transcript correction, and the promised mother-tongue plus English/mixed-language commands on that device.

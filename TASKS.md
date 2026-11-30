@@ -25,18 +25,18 @@ The release gate is a reviewer completing a real shopkeeping task through the co
 - **Actual result:** TypeScript passed; Vitest passed 31/31 with 4 PostgreSQL integration tests skipped; Next production build passed with no lint warnings.
 
 ### BB-SUB-004: Verify database-backed end-to-end runtime
-- **Status:** `BLOCKED`
+- **Status:** `IN_PROGRESS`
 - **Dependencies:** `BB-SUB-003`
 - **Scope:** Start Docker Compose with a clean local state, sign in, complete sale/repayment/stock-in flows, and confirm persisted dashboard, stock, ledger, and history updates.
 - **Acceptance:** All reviewer-facing flows work against PostgreSQL after restart; no mock success or transient-only data.
-- **Actual result:** Not verified in this session. Earlier Docker Desktop startup failed; retry on a working Docker host.
+- **Actual result:** Current branch Docker image built successfully; app started and PostgreSQL reported Healthy. The persisted business-flow walkthrough and post-restart checks remain unverified.
 
 ### BB-SUB-005: Verify genuine speech and provider claims
-- **Status:** `TODO`
+- **Status:** `IN_PROGRESS`
 - **Dependencies:** `BB-SUB-004`
 - **Scope:** Demonstrate the available microphone path on the submission device, confirm the transcript is editable, and label Wispr Flow dictation versus browser speech or configured transcription accurately.
 - **Acceptance:** A real transcript can be corrected and processed; documentation/demo narration matches the mechanism actually used.
-- **Actual result:** Not verified; no live Wispr credential or microphone demo was available in this build session.
+- **Actual result:** `/voice` now has a prominent one-tap browser speech action and 11 locale choices, plus editable transcript review. Parse-only normalization was manually smoke-checked for Bengali, Gujarati, and Tamil examples. Live microphone/provider behavior and mother-tongue recognition accuracy remain unverified on the submission device; Wispr Flow remains external dictation into the field.
 
 ### BB-SUB-006: Submission walkthrough and final artifact check
 - **Status:** `TODO`
