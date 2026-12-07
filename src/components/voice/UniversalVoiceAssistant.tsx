@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import type { AssistantInterpretResponse } from "@/lib/assistant/router";
 import { formatINR } from "@/lib/money/paise";
+import { ListeningWaveformBar } from "./ListeningWaveformBar";
 
 type AssistantState =
   | "ready"
@@ -242,10 +243,10 @@ export function UniversalVoiceAssistant() {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Open Universal Voice Assistant"
-        className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-30 inline-flex items-center gap-2 rounded-full bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)] px-4 py-3 text-sm font-semibold shadow-lg min-h-[48px]"
+        className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-30 inline-flex items-center gap-2 rounded-full bg-[var(--cta)] hover:bg-[var(--cta-hover)] text-[var(--cta-foreground)] px-5 py-3 text-sm font-bold shadow-lg min-h-[48px]"
       >
         <Mic className="h-5 w-5" aria-hidden="true" />
-        <span>Voice Assistant</span>
+        <span>Tap to Speak</span>
       </button>
 
       {open && (
@@ -292,27 +293,33 @@ export function UniversalVoiceAssistant() {
             {/* Mic + Transcript */}
             {state !== "success" && (
               <div className="space-y-3">
+                {state === "listening" && (
+                  <ListeningWaveformBar
+                    label="Sun raha hoon… (Listening)"
+                    onStop={stopCapture}
+                  />
+                )}
                 <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
                     onClick={state === "listening" ? stopCapture : startCapture}
                     disabled={state === "understanding" || state === "executing"}
-                    aria-label={state === "listening" ? "Stop browser speech recognition" : "Start browser speech recognition"}
-                    className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold min-h-[44px] ${
+                    aria-label={state === "listening" ? "Stop browser speech recognition" : "Tap to Speak"}
+                    className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold min-h-[44px] ${
                       state === "listening"
-                        ? "bg-[var(--danger)] text-white"
-                        : "bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)]"
+                        ? "bg-[#1C1917] text-[#FAFAF9] border border-[#D97706]"
+                        : "bg-[var(--cta)] hover:bg-[var(--cta-hover)] text-[var(--cta-foreground)]"
                     } disabled:opacity-50`}
                   >
                     {state === "listening" ? (
                       <>
-                        <MicOff className="h-4 w-4" aria-hidden="true" />
+                        <MicOff className="h-4 w-4 text-[#F59E0B]" aria-hidden="true" />
                         <span>Stop</span>
                       </>
                     ) : (
                       <>
                         <Mic className="h-4 w-4" aria-hidden="true" />
-                        <span>Browser speech</span>
+                        <span>Tap to Speak</span>
                       </>
                     )}
                   </button>

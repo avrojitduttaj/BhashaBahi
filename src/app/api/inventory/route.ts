@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { isSameOriginRequest } from "@/lib/auth/security";
 import { getServerSession } from "@/lib/auth/session";
+import { assertCanWriteTransactions, SubscriptionAccessError } from "@/lib/billing/subscriptions";
 import {
   createProductAtomic,
   listProducts,
@@ -52,6 +53,7 @@ export async function POST(req: Request) {
       shopId: session?.shopId,
       action: "manage_products",
     });
+    const entitlements = await assertCanWriteTransactions(ctx.shopId);
 
     const body = await req.json().catch(() => null);
     const parsed = CreateProductSchema.safeParse(body);
@@ -62,10 +64,15 @@ export async function POST(req: Request) {
       );
     }
 
-    const product = await createProductAtomic(ctx.pool, ctx.userId, parsed.data);
+    const product = await createProductAtomic(ctx.pool, ctx.userId, parsed.data, {
+      maxActiveProducts: entitlements.plan.limits.maxActiveProducts,
+    });
     return NextResponse.json({ product }, { status: 201 });
   } catch (err) {
     if (err instanceof TenantAccessError) {
+      return NextResponse.json({ error: err.message, code: err.code }, { status: err.statusCode });
+    }
+    if (err instanceof SubscriptionAccessError) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: err.statusCode });
     }
     if (err instanceof SaleTransactionError) {
