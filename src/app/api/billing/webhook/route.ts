@@ -6,6 +6,7 @@ import { recordWebhookAndSyncSubscription } from "@/lib/billing/subscriptions";
 
 interface RazorpayWebhookPayload {
   event?: string;
+  created_at?: number;
   payload?: {
     subscription?: {
       entity?: {
@@ -72,6 +73,7 @@ export async function POST(req: Request) {
       eventId,
       eventType,
       rawPayload: rawBody,
+      eventCreatedAtUnix: typeof parsed.created_at === "number" ? parsed.created_at : null,
       providerSubscriptionId: subEntity?.id ?? null,
       providerPlanId: subEntity?.plan_id ?? null,
       shopIdHint: subEntity?.notes?.shop_id ?? null,

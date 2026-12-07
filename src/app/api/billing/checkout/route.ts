@@ -4,7 +4,11 @@ import { z } from "zod";
 import { checkRateLimit, isSameOriginRequest } from "@/lib/auth/security";
 import { getServerSession } from "@/lib/auth/session";
 import { getPlanByKey } from "@/lib/billing/plans";
-import { createRazorpaySubscription } from "@/lib/billing/razorpay";
+import {
+  cancelRazorpaySubscription,
+  createRazorpaySubscription,
+} from "@/lib/billing/razorpay";
+import { getShopSubscription } from "@/lib/billing/subscriptions";
 import { getControlPool, getControlStore } from "@/lib/db/control";
 import { resolveTenantContext, TenantAccessError } from "@/lib/db/tenant-router";
 
@@ -59,6 +63,28 @@ export async function POST(req: Request) {
       );
     }
 
+    const existing = await getShopSubscription(ctx.shopId);
+    if (!existing) {
+      return NextResponse.json(
+        {
+          error: "Subscription record not initialized for this shop. Please contact support.",
+          code: "SUBSCRIPTION_ROW_MISSING",
+        },
+        { status: 404 }
+      );
+    }
+
+    if (
+      existing.provider === "razorpay" &&
+      existing.providerSubscriptionId &&
+      ["active", "authenticated", "past_due"].includes(existing.status)
+    ) {
+      await cancelRazorpaySubscription({
+        providerSubscriptionId: existing.providerSubscriptionId,
+        cancelAtCycleEnd: false,
+      });
+    }
+
     const user = await getControlStore().getUserById(ctx.userId);
     const ownerEmail = user?.email ?? "owner@bhashabahi.in";
 
@@ -69,16 +95,28 @@ export async function POST(req: Request) {
       ownerEmail,
     });
 
-    await getControlPool().query(
-      `UPDATE subscriptions
-       SET plan_key = $1,
-           provider = 'razorpay',
-           provider_subscription_id = $2,
-           provider_plan_id = $3,
-           updated_at = NOW()
-       WHERE shop_id = $4`,
-      [plan.key, rz.providerSubscriptionId, rz.providerPlanId, ctx.shopId]
-    );
+    try {
+      const updateRes = await getControlPool().query(
+        `UPDATE subscriptions
+         SET pending_plan_key = $1,
+             provider = 'razorpay',
+             provider_subscription_id = $2,
+             provider_plan_id = $3,
+             updated_at = NOW()
+         WHERE shop_id = $4
+         RETURNING id`,
+        [plan.key, rz.providerSubscriptionId, rz.providerPlanId, ctx.shopId]
+      );
+      if (updateRes.rowCount === 0) {
+        throw new Error("SUBSCRIPTION_UPDATE_MISSED");
+      }
+    } catch (dbErr) {
+      await cancelRazorpaySubscription({
+        providerSubscriptionId: rz.providerSubscriptionId,
+        cancelAtCycleEnd: false,
+      }).catch(() => {});
+      throw dbErr;
+    }
 
     await getControlStore().recordAudit({
       requestId: crypto.randomUUID(),
@@ -86,7 +124,7 @@ export async function POST(req: Request) {
       shopId: ctx.shopId,
       action: "billing_checkout_initiated",
       outcome: "allowed",
-      detail: `Initiated Razorpay subscription for plan ${plan.key}`,
+      detail: `Initiated Razorpay subscription for pending plan ${plan.key}`,
     });
 
     return NextResponse.json({
@@ -108,7 +146,7 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           error:
-            "Razorpay billing credentials are not configured on this server. Live checkout is unavailable until RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, and plan IDs are set.",
+            "Razorpay billing credentials are not configured on this server. Live checkout is unavailable until RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET, and plan IDs are set.",
           code: "BILLING_NOT_CONFIGURED",
         },
         { status: 503 }

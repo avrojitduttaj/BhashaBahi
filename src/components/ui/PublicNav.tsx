@@ -56,7 +56,7 @@ export function PublicNav() {
           </Link>
           <Link
             href="/signup"
-            className="rounded-lg bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)] px-4 py-2 text-sm font-semibold min-h-[40px] inline-flex items-center transition-colors"
+            className="rounded-lg bg-[var(--cta)] hover:bg-[var(--cta-hover)] text-[var(--cta-foreground)] px-4 py-2 text-sm font-bold min-h-[40px] inline-flex items-center transition-colors"
           >
             Start free trial
           </Link>

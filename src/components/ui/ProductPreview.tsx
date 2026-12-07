@@ -32,7 +32,8 @@ export function ProductPreview() {
             <span>Edit anytime before billing</span>
           </div>
           <p className="text-sm font-medium text-[var(--foreground)]">
-            &ldquo;Ravi ko 2 atta packet 120 rupaye, 1 oil 180 rupaye. 100 cash diya, baaki udhaar.&rdquo;
+            &ldquo;Ravi ko do atta packet diye, dono ka total 120 rupaye. Ek oil 180 rupaye ka diya.
+            Ravi ne 100 cash diya, baaki udhaar.&rdquo;
           </p>
         </div>
 

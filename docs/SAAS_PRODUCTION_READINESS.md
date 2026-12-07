@@ -10,7 +10,7 @@
 |--------|---------------|-------|
 | **Core Bookkeeping & Ledger** | Ready (Local/Docker) | Integer-paise math, atomic Postgres transactions, idempotency keys, and tenant isolation are implemented and tested. |
 | **TypeScript & Unit Tests** | Passing | `tsc --noEmit` (0 errors) and 31 unit/tenant-isolation tests pass. |
-| **PostgreSQL Integration Tests** | Skipped Locally | `tests/integration/postgres-e2e.test.ts` requires a running PostgreSQL instance (`RUN_PG_TESTS=true`). |
+| **PostgreSQL Integration Tests** | Skipped Locally | `tests/integration/postgres-e2e.test.ts` requires a running PostgreSQL instance (`RUN_POSTGRES_TESTS=1`). |
 | **Public Website & Demo** | In Progress | Being implemented in Batches 2–4. |
 | **Pricing, Trial & Razorpay Billing** | In Progress | Architecture & local verification in Batches 5–7; live billing requires Razorpay account + credentials. |
 | **Production Hosting & TLS** | Not Deployed | Requires external cloud host, managed PostgreSQL, domain/DNS, and production secrets. |

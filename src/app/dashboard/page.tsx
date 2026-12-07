@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, Mic, RefreshCw } from "lucide-react";
 import { AuthenticatedPageShell } from "@/components/layout/AuthenticatedPageShell";
@@ -16,37 +16,50 @@ function DashboardContent({ shopName }: { shopName: string }) {
   } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const latestRequestRef = useRef(0);
+
+  const loadBilling = useCallback(async (reqId: number) => {
+    try {
+      const billRes = await fetch("/api/billing/subscription", { cache: "no-store" });
+      if (!billRes.ok) return;
+      const billJson = await billRes.json();
+      if (latestRequestRef.current !== reqId) return;
+      if (billJson?.entitlements) {
+        setTrialBanner({
+          status: billJson.entitlements.effectiveStatus,
+          daysRemaining: billJson.entitlements.trialDaysRemaining,
+          planName: billJson.entitlements.plan?.name ?? "Starter",
+        });
+      }
+    } catch {
+      // Billing banner is optional; failures must never block or error the dashboard
+    }
+  }, []);
 
   const loadDashboard = useCallback(async () => {
+    const reqId = ++latestRequestRef.current;
     setLoading(true);
     setError(null);
+    void loadBilling(reqId);
+
     try {
-      const [dashRes, billRes] = await Promise.all([
-        fetch("/api/dashboard", { cache: "no-store" }),
-        fetch("/api/billing/subscription", { cache: "no-store" }).catch(() => null),
-      ]);
+      const dashRes = await fetch("/api/dashboard", { cache: "no-store" });
       const data = await dashRes.json();
+      if (latestRequestRef.current !== reqId) return;
       if (!dashRes.ok) {
         setError(data.error ?? "Could not load Today's Hisaab.");
         return;
       }
       setSummary(data.summary as DashboardSummary);
-      if (billRes && billRes.ok) {
-        const billJson = await billRes.json();
-        if (billJson.entitlements) {
-          setTrialBanner({
-            status: billJson.entitlements.effectiveStatus,
-            daysRemaining: billJson.entitlements.trialDaysRemaining,
-            planName: billJson.entitlements.plan?.name ?? "Starter",
-          });
-        }
-      }
     } catch {
+      if (latestRequestRef.current !== reqId) return;
       setError("Network error while loading dashboard.");
     } finally {
-      setLoading(false);
+      if (latestRequestRef.current === reqId) {
+        setLoading(false);
+      }
     }
-  }, []);
+  }, [loadBilling]);
 
   useEffect(() => {
     void loadDashboard();
@@ -82,10 +95,10 @@ function DashboardContent({ shopName }: { shopName: string }) {
           </button>
           <Link
             href="/voice"
-            className="inline-flex items-center gap-2 rounded-lg bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)] px-4 py-2.5 text-sm font-semibold min-h-[44px]"
+            className="inline-flex items-center gap-2 rounded-lg bg-[var(--cta)] hover:bg-[var(--cta-hover)] text-[var(--cta-foreground)] px-4 py-2.5 text-sm font-bold min-h-[44px]"
           >
             <Mic className="h-4 w-4" aria-hidden="true" />
-            <span>Record a Sale</span>
+            <span>Tap to Speak</span>
           </Link>
         </div>
       </div>
@@ -160,20 +173,30 @@ function DashboardContent({ shopName }: { shopName: string }) {
             </div>
 
             <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-              <div className="text-xs font-medium text-[var(--text-secondary)]">
-                Cash Received from Sales
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-[var(--text-secondary)]">
+                  Cash Received (Jama)
+                </span>
+                <span className="rounded-full bg-[var(--jama-bg)] text-[var(--jama)] px-2 py-0.5 text-[10px] font-bold">
+                  PAID
+                </span>
               </div>
-              <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--success)]">
+              <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--jama)]">
                 {formatINR(summary.cashFromSalesPaise)}
               </div>
               <div className="mt-1 text-xs text-[var(--text-secondary)]">Allocated to today&apos;s bills</div>
             </div>
 
             <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-              <div className="text-xs font-medium text-[var(--text-secondary)]">
-                Credit Created Today
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-[var(--text-secondary)]">
+                  Credit Created (Udhaar)
+                </span>
+                <span className="rounded-full bg-[var(--udhaar-bg)] text-[var(--udhaar)] px-2 py-0.5 text-[10px] font-bold">
+                  PENDING
+                </span>
               </div>
-              <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--warning)]">
+              <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--udhaar)]">
                 {formatINR(summary.creditCreatedPaise)}
               </div>
               <div className="mt-1 text-xs text-[var(--text-secondary)]">New udhaar added</div>
@@ -213,7 +236,7 @@ function DashboardContent({ shopName }: { shopName: string }) {
           </div>
 
           {summary.lowStockProducts.length > 0 && (
-            <section className="rounded-xl border border-[var(--warning)] bg-[var(--surface)] p-4 space-y-2">
+            <section className="rounded-xl border border-[var(--warning)] bg-[var(--warning-bg)]/50 p-4 space-y-2">
               <div className="flex items-center gap-2 text-sm font-semibold text-[var(--warning)]">
                 <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Low Stock Attention</span>
@@ -222,7 +245,7 @@ function DashboardContent({ shopName }: { shopName: string }) {
                 {summary.lowStockProducts.map((p) => (
                   <span
                     key={p.id}
-                    className="rounded-md bg-[var(--surface-muted)] px-2.5 py-1 text-xs font-medium"
+                    className="rounded-md bg-[var(--warning-bg)] text-[var(--warning)] px-2.5 py-1 text-xs font-semibold tabular-nums"
                   >
                     {p.name}: {p.stockQuantity} {p.unit} left
                   </span>

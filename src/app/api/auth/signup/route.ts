@@ -58,10 +58,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid plan selected." }, { status: 400 });
   }
 
-  const userId = `usr_${crypto.randomUUID().slice(0, 12)}`;
-  const shopId = `shop_${crypto.randomUUID().slice(0, 12)}`;
-  const memId = `mem_${crypto.randomUUID().slice(0, 12)}`;
-  const subId = `sub_${crypto.randomUUID().slice(0, 12)}`;
+  const userId = `usr_${crypto.randomBytes(6).toString("hex")}`;
+  const shopId = `shop_${crypto.randomBytes(6).toString("hex")}`;
+  const memId = `mem_${crypto.randomBytes(6).toString("hex")}`;
+  const subId = `sub_${crypto.randomBytes(6).toString("hex")}`;
+  const secretEnvKey = `SHOP_DB_SECRET_${shopId.replace(/[^a-zA-Z0-9_]/g, "_").toUpperCase()}`;
   const slug = toSlug(parsed.data.shopName);
   const passwordHash = hashPassword(parsed.data.password);
 
@@ -105,7 +106,7 @@ export async function POST(req: Request) {
       await client.query(
         `INSERT INTO shop_db_assignments (shop_id, db_name, secret_ref, migration_version, provisioning_status)
          VALUES ($1, $2, $3, 1, 'pending')`,
-        [shopId, `bhashabahi_${shopId}`, `env:SHOP_DB_SECRET_${shopId.toUpperCase()}`]
+        [shopId, `bhashabahi_${shopId}`, `env:${secretEnvKey}`]
       );
 
       await client.query(

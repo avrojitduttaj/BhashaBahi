@@ -36,22 +36,47 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "No subscription found for this shop." }, { status: 404 });
     }
 
-    if (sub.provider === "razorpay" && sub.providerSubscriptionId) {
+    if (!["active", "past_due", "authenticated", "trialing"].includes(sub.status)) {
+      return NextResponse.json(
+        { error: `Subscription in status "${sub.status}" cannot be cancelled.` },
+        { status: 409 }
+      );
+    }
+
+    const capturedProviderSubId = sub.providerSubscriptionId;
+    const cancelAtCycleEnd = sub.status === "active";
+
+    if (sub.provider === "razorpay" && capturedProviderSubId) {
       await cancelRazorpaySubscription({
-        providerSubscriptionId: sub.providerSubscriptionId,
-        cancelAtCycleEnd: true,
+        providerSubscriptionId: capturedProviderSubId,
+        cancelAtCycleEnd,
       });
     }
 
-    await getControlPool().query(
+    // For trials without current_period_end, preserve write access through trial_ends_at
+    const updateRes = await getControlPool().query(
       `UPDATE subscriptions
        SET status = 'cancelled',
            cancel_at_period_end = TRUE,
            cancelled_at = NOW(),
+           current_period_end = COALESCE(current_period_end, trial_ends_at),
            updated_at = NOW()
-       WHERE shop_id = $1`,
-      [ctx.shopId]
+       WHERE shop_id = $1
+         AND provider_subscription_id IS NOT DISTINCT FROM $2
+       RETURNING id`,
+      [ctx.shopId, capturedProviderSubId]
     );
+
+    if (updateRes.rowCount === 0) {
+      return NextResponse.json(
+        {
+          error:
+            "Your subscription state changed while cancelling. Please refresh Billing and review your current subscription before trying again.",
+          code: "SUBSCRIPTION_CHANGED",
+        },
+        { status: 409 }
+      );
+    }
 
     await getControlStore().recordAudit({
       requestId: crypto.randomUUID(),
@@ -59,13 +84,18 @@ export async function POST(req: Request) {
       shopId: ctx.shopId,
       action: "billing_subscription_cancelled",
       outcome: "allowed",
-      detail: "Cancelled subscription at cycle end",
+      detail: cancelAtCycleEnd
+        ? "Cancelled active subscription at cycle end"
+        : `Cancelled ${sub.status} subscription`,
     });
 
     return NextResponse.json({
       cancelled: true,
-      message:
-        "Subscription cancelled. You retain access until the end of your current period, and read/export access always remains available.",
+      message: cancelAtCycleEnd
+        ? "Subscription cancelled. You retain access until the end of your current billing period, and read/export access always remains available."
+        : sub.status === "trialing"
+          ? "Trial subscription cancelled. You retain access until your trial end date, and read/export access always remains available."
+          : "Subscription cancelled. Read and export access to your existing records remains available.",
     });
   } catch (err) {
     if (err instanceof TenantAccessError) {

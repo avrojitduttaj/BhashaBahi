@@ -20,4 +20,4 @@
 ## 3. Trial Expiration & Recovery
 - `expireElapsedTrials()` transitions `trialing` rows where `trial_ends_at < NOW()` to `status = 'expired'`.
 - Shopkeepers are never surprise-charged when the 30-day trial ends.
-- To continue creating new transactions after expiry, the shop owner initiates Razorpay checkout from `/settings/billing`. Existing records remain readable and exportable at all times.
+- To continue creating new transactions after expiry, the shop owner initiates Razorpay checkout from `/settings/billing`. Existing records remain readable, and shopkeepers can request a full export anytime via the Contact page's `"Data Export / Deletion Request"` topic.

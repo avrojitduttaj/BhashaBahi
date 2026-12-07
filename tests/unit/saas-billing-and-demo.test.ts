@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { PLAN_CATALOGUE, TRIAL_DAYS, getPlanByKey } from "@/lib/billing/plans";
 import {
+  getRazorpayConfig,
   verifyRazorpayCheckoutSignature,
   verifyRazorpayWebhookSignature,
 } from "@/lib/billing/razorpay";
@@ -90,10 +91,52 @@ describe("Trial Lifecycle & Entitlement Enforcement", () => {
     expect(afterEnd.effectiveStatus).toBe("expired");
     expect(afterEnd.canWriteTransactions).toBe(false);
     expect(afterEnd.canReadAndExport).toBe(true);
+    expect(afterEnd.reminderMilestone).toBeNull();
+  });
+
+  it("returns day_30 for persisted expired trials but not expired paid subscriptions", () => {
+    const persistedTrialExpiry: SubscriptionRecord = {
+      ...baseSub,
+      status: "expired",
+      endedFromTrial: true,
+    };
+    expect(evaluateSubscriptionAccess(persistedTrialExpiry).reminderMilestone).toBe("day_30");
+
+    const expiredPaid: SubscriptionRecord = {
+      ...baseSub,
+      status: "expired",
+      endedFromTrial: false,
+    };
+    expect(evaluateSubscriptionAccess(expiredPaid).reminderMilestone).toBeNull();
   });
 });
 
-describe("Razorpay Signature Verification", () => {
+describe("Razorpay Config & Signature Verification", () => {
+  it("requires RAZORPAY_WEBHOOK_SECRET for configured readiness", () => {
+    const prev = {
+      RAZORPAY_KEY_ID: process.env.RAZORPAY_KEY_ID,
+      RAZORPAY_KEY_SECRET: process.env.RAZORPAY_KEY_SECRET,
+      RAZORPAY_WEBHOOK_SECRET: process.env.RAZORPAY_WEBHOOK_SECRET,
+      RAZORPAY_PLAN_STARTER_MONTHLY: process.env.RAZORPAY_PLAN_STARTER_MONTHLY,
+      RAZORPAY_PLAN_PLUS_MONTHLY: process.env.RAZORPAY_PLAN_PLUS_MONTHLY,
+    };
+    try {
+      process.env.RAZORPAY_KEY_ID = "rzp_test_1";
+      process.env.RAZORPAY_KEY_SECRET = "secret_1";
+      process.env.RAZORPAY_PLAN_STARTER_MONTHLY = "plan_s";
+      process.env.RAZORPAY_PLAN_PLUS_MONTHLY = "plan_p";
+      delete process.env.RAZORPAY_WEBHOOK_SECRET;
+      expect(getRazorpayConfig().configured).toBe(false);
+
+      process.env.RAZORPAY_WEBHOOK_SECRET = "whsec_1";
+      expect(getRazorpayConfig().configured).toBe(true);
+    } finally {
+      Object.entries(prev).forEach(([k, v]) => {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      });
+    }
+  });
   it("verifies valid webhook HMAC-SHA256 signature and rejects tampered payloads", () => {
     const secret = "test_webhook_secret_12345";
     const rawBody = JSON.stringify({ event: "subscription.charged", payload: { payment: { entity: { amount: 9900 } } } });

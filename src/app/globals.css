@@ -1,61 +1,84 @@
 @import "tailwindcss";
 
 :root {
-  /* BhashaBahi Brand Tokens */
-  --brand-forest: #173F35;
-  --brand-forest-hover: #102D26;
-  --brand-ivory: #FAF7F0;
-  --brand-saffron: #E8A23A;
-  --brand-saffron-hover: #D69028;
-  --brand-sage: #DCE9DF;
-  --brand-charcoal: #282D2A;
+  /* Modern Khata Brand & Structural Tokens */
+  --brand-crimson: #991B1B;
+  --brand-crimson-hover: #7F1D1D;
+  --brand-marigold: #D97706;
+  --brand-marigold-hover: #B45309;
+  --brand-parchment: #FAFAF9;
   --brand-white: #FFFFFF;
+  --brand-border: #E7E5E4;
+  --brand-charcoal: #1C1917;
+  --brand-stone: #57534E;
 
   /* Semantic Surface & Text Tokens */
-  --bg: var(--brand-ivory);
+  --bg: var(--brand-parchment);
   --surface: var(--brand-white);
-  --surface-muted: var(--brand-sage);
+  --surface-muted: #F5F5F4;
   --foreground: var(--brand-charcoal);
-  --text-secondary: #4E5852;
-  --primary: var(--brand-forest);
-  --primary-hover: var(--brand-forest-hover);
-  --primary-foreground: var(--brand-white);
-  --accent: var(--brand-saffron);
-  --accent-hover: var(--brand-saffron-hover);
-  --accent-foreground: var(--brand-charcoal);
-  --border: #C9D6CD;
+  --text-secondary: var(--brand-stone);
+  --border: var(--brand-border);
 
-  /* Status Tokens (WCAG AA compliant on light surfaces) */
-  --success: #17593A;
-  --warning: #8A5500;
-  --danger: #B42318;
-  --focus-ring: #173F35;
+  /* Khata Crimson: strictly for branding, top nav, and primary structural accents */
+  --primary: var(--brand-crimson);
+  --primary-hover: var(--brand-crimson-hover);
+  --primary-foreground: #FFFFFF;
+
+  /* Marigold Saffron: primary CTAs, Voice Mic Button & active waveform */
+  --cta: var(--brand-marigold);
+  --cta-hover: var(--brand-marigold-hover);
+  --cta-foreground: #FFFFFF;
+  --accent: var(--brand-marigold);
+  --accent-hover: var(--brand-marigold-hover);
+  --accent-foreground: #FFFFFF;
+
+  /* Strict Semantic Tokens (Money & Ledger Status) */
+  --jama: #15803D;
+  --jama-bg: #DCFCE7;
+  --udhaar: #DC2626;
+  --udhaar-bg: #FEE2E2;
+  --warning: #D97706;
+  --warning-bg: #FEF3C7;
+
+  /* General Status Aliases */
+  --success: var(--jama);
+  --danger: var(--udhaar);
+  --focus-ring: var(--brand-marigold);
 
   /* Radius & Elevation */
   --radius-sm: 0.5rem;
   --radius-md: 0.75rem;
   --radius-lg: 1rem;
-  --shadow-card: 0 1px 3px rgba(23, 63, 53, 0.06), 0 1px 2px rgba(40, 45, 42, 0.04);
-  --shadow-elevated: 0 8px 24px rgba(23, 63, 53, 0.08);
+  --shadow-card: 0 1px 2px rgba(28, 25, 23, 0.05);
+  --shadow-elevated: 0 10px 25px rgba(28, 25, 23, 0.08);
 }
 
 .dark {
-  --bg: #121A17;
-  --surface: #1A2420;
-  --surface-muted: #22302B;
-  --foreground: #F4F1EA;
-  --text-secondary: #B4C2BA;
-  --primary: #8DC6A3;
-  --primary-hover: #A6D7B9;
-  --primary-foreground: #12211B;
-  --accent: #E8A23A;
-  --accent-hover: #F2B252;
-  --accent-foreground: #1A1F1C;
-  --border: #31423B;
-  --success: #8FD0A1;
-  --warning: #F0C36D;
-  --danger: #FF9A90;
-  --focus-ring: #E8A23A;
+  --bg: #141210;
+  --surface: #1C1917;
+  --surface-muted: #292524;
+  --foreground: #FAFAF9;
+  --text-secondary: #A8A29E;
+  --border: #3F3A36;
+  --primary: #DC2626;
+  --primary-hover: #EF4444;
+  --primary-foreground: #FFFFFF;
+  --cta: #F59E0B;
+  --cta-hover: #D97706;
+  --cta-foreground: #1C1917;
+  --accent: #F59E0B;
+  --accent-hover: #D97706;
+  --accent-foreground: #1C1917;
+  --jama: #4ADE80;
+  --jama-bg: #14532D;
+  --udhaar: #F87171;
+  --udhaar-bg: #7F1D1D;
+  --warning: #FBBF24;
+  --warning-bg: #78350F;
+  --success: var(--jama);
+  --danger: var(--udhaar);
+  --focus-ring: #F59E0B;
 }
 
 @layer base {
@@ -63,7 +86,7 @@
   body {
     background-color: var(--bg);
     color: var(--foreground);
-    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: var(--font-jakarta), var(--font-noto), Inter, "Noto Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
 
@@ -75,6 +98,23 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+@keyframes khataWaveform {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+    opacity: 0.75;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.waveform-bar {
+  animation: khataWaveform 0.9s ease-in-out infinite;
+  transform-origin: center;
 }
 
 @media (prefers-reduced-motion: reduce) {

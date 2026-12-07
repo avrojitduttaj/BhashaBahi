@@ -45,11 +45,11 @@ export default function InteractiveDemoPage() {
     [state.customers]
   );
 
-  const qtyInt = Number.parseInt(quantity, 10);
+  const trimmedQty = quantity.trim();
+  const qtyNum = trimmedQty === "" ? Number.NaN : Number(trimmedQty);
+  const isValidQty = Number.isInteger(qtyNum) && qtyNum > 0;
   const previewTotalPaise =
-    selectedProduct && Number.isInteger(qtyInt) && qtyInt > 0
-      ? selectedProduct.pricePaise * qtyInt
-      : 0;
+    selectedProduct && isValidQty ? selectedProduct.pricePaise * qtyNum : 0;
 
   const handleReset = () => {
     setState(createInitialDemoState());
@@ -59,6 +59,10 @@ export default function InteractiveDemoPage() {
   const handleSaleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setFeedback(null);
+    if (!isValidQty) {
+      setFeedback({ kind: "error", text: "Quantity must be a positive whole number." });
+      return;
+    }
     let cashPaise: number;
     try {
       cashPaise = rupeesToPaise(cashRupees || "0");
@@ -69,7 +73,7 @@ export default function InteractiveDemoPage() {
 
     const res = applyDemoSale(state, {
       productId,
-      quantity: qtyInt,
+      quantity: qtyNum,
       customerId: customerId || null,
       cashPaidPaise: cashPaise,
     });
@@ -164,8 +168,8 @@ export default function InteractiveDemoPage() {
             </div>
           </div>
           <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-            <div className="text-xs font-medium text-[var(--text-secondary)]">Cash from Sales</div>
-            <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--success)]">
+            <div className="text-xs font-medium text-[var(--text-secondary)]">Cash from Sales (Jama)</div>
+            <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--jama)]">
               {formatINR(state.cashFromSalesPaise)}
             </div>
           </div>
@@ -177,7 +181,7 @@ export default function InteractiveDemoPage() {
           </div>
           <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
             <div className="text-xs font-medium text-[var(--text-secondary)]">Total Udhaar Dues</div>
-            <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--warning)]">
+            <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--udhaar)]">
               {formatINR(totalOutstandingPaise)}
             </div>
           </div>
@@ -207,6 +211,7 @@ export default function InteractiveDemoPage() {
             <div className="grid grid-cols-2 gap-2 rounded-xl bg-[var(--bg)] p-1 border border-[var(--border)]">
               <button
                 type="button"
+                aria-pressed={mode === "sale"}
                 onClick={() => setMode("sale")}
                 className={`rounded-lg py-2 text-xs font-semibold min-h-[40px] ${
                   mode === "sale"
@@ -218,6 +223,7 @@ export default function InteractiveDemoPage() {
               </button>
               <button
                 type="button"
+                aria-pressed={mode === "repayment"}
                 onClick={() => setMode("repayment")}
                 className={`rounded-lg py-2 text-xs font-semibold min-h-[40px] ${
                   mode === "repayment"

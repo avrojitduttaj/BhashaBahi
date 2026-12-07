@@ -96,10 +96,10 @@ export function AppShell({
         </Link>
         <Link
           href="/voice"
-          className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)] px-3 py-2 text-xs font-semibold min-h-[40px]"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--cta)] hover:bg-[var(--cta-hover)] text-[var(--cta-foreground)] px-3 py-2 text-xs font-bold min-h-[40px]"
         >
           <Mic className="h-4 w-4" aria-hidden="true" />
-          <span>Voice Sale</span>
+          <span>Tap to Speak</span>
         </Link>
       </header>
 

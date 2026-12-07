@@ -17,7 +17,7 @@ export function getRazorpayConfig(): RazorpayConfigStatus {
   const plusPlanId = process.env.RAZORPAY_PLAN_PLUS_MONTHLY?.trim() || null;
 
   return {
-    configured: Boolean(keyId && keySecret && starterPlanId && plusPlanId),
+    configured: Boolean(keyId && keySecret && webhookSecret && starterPlanId && plusPlanId),
     keyId,
     hasKeySecret: Boolean(keySecret),
     hasWebhookSecret: Boolean(webhookSecret),
@@ -77,12 +77,13 @@ export async function createRazorpaySubscription(params: {
 }> {
   const keyId = process.env.RAZORPAY_KEY_ID?.trim();
   const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
+  const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim();
   const planId =
     params.planKey === "plus"
       ? process.env.RAZORPAY_PLAN_PLUS_MONTHLY?.trim()
       : process.env.RAZORPAY_PLAN_STARTER_MONTHLY?.trim();
 
-  if (!keyId || !keySecret || !planId) {
+  if (!keyId || !keySecret || !webhookSecret || !planId) {
     throw new Error("RAZORPAY_NOT_CONFIGURED");
   }
 

@@ -7,9 +7,9 @@ const STEPS = [
   {
     number: "Step 1",
     icon: Store,
-    title: "Create your shop & add your regular items",
+    title: "Create your shop & activate your counter",
     description:
-      "Sign up in under a minute to start your 30-day free trial. Add the products you sell most—like atta, oil, sugar, or dal—along with their unit and selling price.",
+      "Sign up in under a minute to start your 30-day free trial. Because each shop runs on an isolated database, new shops wait for operator activation before adding products—reach out via Contact if you need immediate activation help.",
   },
   {
     number: "Step 2",

@@ -48,7 +48,7 @@ BhashaBahi uses a **Control-Plane + Database-per-Shop** multi-tenant architectur
 - `active`: Paid subscription confirmed by Razorpay webhook (`subscription.activated` / `subscription.charged`).
 - `past_due`: Payment failed (`subscription.halted` / `payment.failed`); shopkeeper retains read and export access while prompted to update payment method.
 - `cancelled`: User requested cancellation; access continues until `current_period_end`, then transitions to `expired`.
-- `expired`: Trial ended without active subscription or cancelled period ended. **Data-first guarantee:** Shopkeepers are never locked out of viewing or exporting their existing financial records; creating new paid-tier transactions prompts plan activation.
+- `expired`: Trial ended without active subscription or cancelled period ended. **Data-first guarantee:** Shopkeepers are never locked out of viewing their existing financial records and can request a full data export via the Contact page's `"Data Export / Deletion Request"` topic; creating new transactions is blocked until a plan is activated.
 
 ---
 

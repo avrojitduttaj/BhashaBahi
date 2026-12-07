@@ -437,7 +437,8 @@ export async function createProductAtomic(
     sellingPricePaise: number | null;
     openingStock: number;
     lowStockThreshold: number;
-  }
+  },
+  options?: { maxActiveProducts?: number | null }
 ): Promise<ProductRecord> {
   const client = await pool.connect();
   try {
@@ -449,6 +450,22 @@ export async function createProductAtomic(
     );
     if (dup.rows[0]) {
       throw new SaleTransactionError(`Product "${input.name.trim()}" already exists`, 409, "DUPLICATE_PRODUCT");
+    }
+
+    const maxActive = options?.maxActiveProducts ?? null;
+    if (maxActive !== null) {
+      await client.query(`SELECT pg_advisory_xact_lock(hashtext('products_limit'))`);
+      const countRes = await client.query(
+        `SELECT COUNT(*)::int AS cnt FROM products WHERE is_active = TRUE`
+      );
+      const currentCount = Number(countRes.rows[0]?.cnt ?? 0);
+      if (currentCount >= maxActive) {
+        throw new SaleTransactionError(
+          `Starter plan limit of ${maxActive} active products reached. Upgrade to Plus for unlimited products.`,
+          403,
+          "PRODUCT_LIMIT_REACHED"
+        );
+      }
     }
 
     const id = `prod_${crypto.randomUUID().slice(0, 12)}`;

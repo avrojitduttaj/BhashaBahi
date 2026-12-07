@@ -81,7 +81,7 @@ export default function MarketingHomePage() {
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
               <Link
                 href="/signup"
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)] px-6 py-3.5 text-sm font-semibold min-h-[48px] transition-colors"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--cta)] hover:bg-[var(--cta-hover)] text-[var(--cta-foreground)] px-6 py-3.5 text-sm font-bold min-h-[48px] transition-colors shadow-sm"
               >
                 <span>Start free trial</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />

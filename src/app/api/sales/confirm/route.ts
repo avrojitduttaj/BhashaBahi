@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { checkRateLimit, getClientIp, isSameOriginRequest } from "@/lib/auth/security";
 import { getServerSession } from "@/lib/auth/session";
+import { assertCanWriteTransactions, SubscriptionAccessError } from "@/lib/billing/subscriptions";
 import { confirmSaleAtomic, SaleTransactionError } from "@/lib/db/shop-repo";
 import { resolveTenantContext, TenantAccessError } from "@/lib/db/tenant-router";
 import { ConfirmSaleRequestSchema } from "@/lib/validation/commands";
@@ -25,6 +26,7 @@ export async function POST(req: Request) {
       shopId: session?.shopId,
       action: "confirm_sale",
     });
+    await assertCanWriteTransactions(ctx.shopId);
 
     const body = await req.json().catch(() => null);
     const parsed = ConfirmSaleRequestSchema.safeParse(body);
@@ -39,6 +41,9 @@ export async function POST(req: Request) {
     return NextResponse.json(result);
   } catch (err) {
     if (err instanceof TenantAccessError) {
+      return NextResponse.json({ error: err.message, code: err.code }, { status: err.statusCode });
+    }
+    if (err instanceof SubscriptionAccessError) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: err.statusCode });
     }
     if (err instanceof SaleTransactionError) {

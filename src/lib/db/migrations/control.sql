@@ -59,13 +59,16 @@ CREATE TABLE IF NOT EXISTS subscriptions (
   id TEXT PRIMARY KEY,
   shop_id TEXT NOT NULL UNIQUE REFERENCES shops(id) ON DELETE CASCADE,
   plan_key TEXT NOT NULL CHECK (plan_key IN ('starter', 'plus')),
+  pending_plan_key TEXT CHECK (pending_plan_key IN ('starter', 'plus')),
   status TEXT NOT NULL CHECK (status IN ('trialing', 'authenticated', 'active', 'past_due', 'cancelled', 'expired')),
+  ended_from_trial BOOLEAN NOT NULL DEFAULT FALSE,
   trial_starts_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   trial_ends_at TIMESTAMPTZ NOT NULL,
   current_period_start TIMESTAMPTZ,
   current_period_end TIMESTAMPTZ,
   cancel_at_period_end BOOLEAN NOT NULL DEFAULT FALSE,
   cancelled_at TIMESTAMPTZ,
+  last_provider_event_at TIMESTAMPTZ,
   provider TEXT NOT NULL DEFAULT 'none' CHECK (provider IN ('none', 'razorpay', 'dev_mock')),
   provider_customer_id TEXT,
   provider_subscription_id TEXT UNIQUE,
@@ -125,3 +128,15 @@ CREATE TABLE IF NOT EXISTS notification_logs (
 
 CREATE INDEX IF NOT EXISTS idx_subscriptions_status_trial ON subscriptions(status, trial_ends_at);
 CREATE INDEX IF NOT EXISTS idx_invoices_shop_created ON billing_invoices(shop_id, created_at DESC);
+
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS pending_plan_key TEXT CHECK (pending_plan_key IN ('starter', 'plus'));
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS ended_from_trial BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS last_provider_event_at TIMESTAMPTZ;
+
+-- Idempotent backfill for any existing active non-demo shops missing a subscription row
+INSERT INTO subscriptions (id, shop_id, plan_key, status, trial_starts_at, trial_ends_at, provider)
+SELECT 'sub_' || s.id, s.id, 'starter', 'trialing', NOW(), NOW() + INTERVAL '30 days', 'none'
+FROM shops s
+LEFT JOIN subscriptions sub ON sub.shop_id = s.id
+WHERE sub.id IS NULL AND s.status = 'active'
+ON CONFLICT (shop_id) DO NOTHING;

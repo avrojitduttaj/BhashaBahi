@@ -28,6 +28,7 @@ function BillingContent() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [pendingCheckoutUrl, setPendingCheckoutUrl] = useState<string | null>(null);
 
   const loadBilling = useCallback(async () => {
     setLoading(true);
@@ -67,11 +68,13 @@ function BillingContent() {
         return;
       }
       if (json.shortUrl) {
+        setPendingCheckoutUrl(json.shortUrl as string);
         setNotice(
           `Subscription checkout created (${json.subscriptionId}). Complete payment on Razorpay to activate.`
         );
         window.open(json.shortUrl as string, "_blank", "noopener,noreferrer");
       } else {
+        setPendingCheckoutUrl(null);
         setNotice(`Subscription initiated (${json.subscriptionId}). Awaiting Razorpay confirmation.`);
       }
       await loadBilling();
@@ -132,10 +135,23 @@ function BillingContent() {
       {notice && (
         <div
           role="status"
-          className="rounded-xl border border-[var(--success)] bg-[var(--surface-muted)] p-4 text-sm flex items-start gap-2.5"
+          className="rounded-xl border border-[var(--success)] bg-[var(--surface-muted)] p-4 text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
         >
-          <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-[var(--success)]" aria-hidden="true" />
-          <span>{notice}</span>
+          <div className="flex items-start gap-2.5">
+            <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-[var(--success)]" aria-hidden="true" />
+            <span>{notice}</span>
+          </div>
+          {pendingCheckoutUrl && (
+            <a
+              href={pendingCheckoutUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--cta)] hover:bg-[var(--cta-hover)] text-[var(--cta-foreground)] px-3.5 py-2 text-xs font-bold shrink-0"
+            >
+              <span>Open Razorpay Checkout</span>
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
+          )}
         </div>
       )}
 
@@ -175,18 +191,22 @@ function BillingContent() {
               </div>
             )}
 
-            {data.subscription?.status === "active" && !data.subscription.cancelAtPeriodEnd && (
-              <div className="pt-2">
-                <button
-                  type="button"
-                  disabled={busy || data.role !== "owner"}
-                  onClick={() => void handleCancel()}
-                  className="rounded-lg border border-[var(--danger)] px-4 py-2 text-xs font-semibold text-[var(--danger)] hover:bg-[var(--surface-muted)] min-h-[40px] disabled:opacity-50"
-                >
-                  Cancel at end of billing cycle
-                </button>
-              </div>
-            )}
+            {data.subscription &&
+              ["active", "past_due", "authenticated", "trialing"].includes(data.subscription.status) &&
+              !data.subscription.cancelAtPeriodEnd && (
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    disabled={busy || data.role !== "owner"}
+                    onClick={() => void handleCancel()}
+                    className="rounded-lg border border-[var(--danger)] px-4 py-2 text-xs font-semibold text-[var(--danger)] hover:bg-[var(--surface-muted)] min-h-[40px] disabled:opacity-50"
+                  >
+                    {data.subscription.status === "active"
+                      ? "Cancel at end of billing cycle"
+                      : "Cancel subscription"}
+                  </button>
+                </div>
+              )}
           </section>
 
           <section className="space-y-3">
