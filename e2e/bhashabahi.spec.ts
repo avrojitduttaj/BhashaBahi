@@ -4,8 +4,8 @@ test.describe("BhashaBahi End-to-End Workflows & Two-Shop Isolation", () => {
   test("login, record sale, verify persistence, record repayment, and verify Shop B isolation", async ({
     page,
   }) => {
-    // 1. Open app and sign in to Shop A using email/password
-    await page.goto("/");
+    // 1. Open login page and sign in to Shop A using email/password
+    await page.goto("/login");
     await page.getByLabel("Shopkeeper Email").fill("ramesh@sharmakirana.demo");
     await page.getByLabel("Password").fill("demo-ramesh-2026");
     await page.getByRole("button", { name: "Sign In" }).click();

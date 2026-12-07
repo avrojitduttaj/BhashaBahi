@@ -1,35 +1,61 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #F7F7F2;
-  --surface: #FFFFFF;
-  --surface-muted: #EFEFE6;
-  --foreground: #202820;
-  --text-secondary: #586258;
-  --primary: #245B43;
-  --primary-hover: #194631;
-  --primary-foreground: #FFFFFF;
-  --border: #D9DED4;
-  --success: #246B45;
-  --warning: #875900;
+  /* BhashaBahi Brand Tokens */
+  --brand-forest: #173F35;
+  --brand-forest-hover: #102D26;
+  --brand-ivory: #FAF7F0;
+  --brand-saffron: #E8A23A;
+  --brand-saffron-hover: #D69028;
+  --brand-sage: #DCE9DF;
+  --brand-charcoal: #282D2A;
+  --brand-white: #FFFFFF;
+
+  /* Semantic Surface & Text Tokens */
+  --bg: var(--brand-ivory);
+  --surface: var(--brand-white);
+  --surface-muted: var(--brand-sage);
+  --foreground: var(--brand-charcoal);
+  --text-secondary: #4E5852;
+  --primary: var(--brand-forest);
+  --primary-hover: var(--brand-forest-hover);
+  --primary-foreground: var(--brand-white);
+  --accent: var(--brand-saffron);
+  --accent-hover: var(--brand-saffron-hover);
+  --accent-foreground: var(--brand-charcoal);
+  --border: #C9D6CD;
+
+  /* Status Tokens (WCAG AA compliant on light surfaces) */
+  --success: #17593A;
+  --warning: #8A5500;
   --danger: #B42318;
-  --focus-ring: #2879C7;
+  --focus-ring: #173F35;
+
+  /* Radius & Elevation */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --shadow-card: 0 1px 3px rgba(23, 63, 53, 0.06), 0 1px 2px rgba(40, 45, 42, 0.04);
+  --shadow-elevated: 0 8px 24px rgba(23, 63, 53, 0.08);
 }
 
 .dark {
-  --bg: #151B17;
-  --surface: #1D261F;
-  --surface-muted: #263229;
-  --foreground: #F1F4ED;
-  --text-secondary: #B6C2B6;
+  --bg: #121A17;
+  --surface: #1A2420;
+  --surface-muted: #22302B;
+  --foreground: #F4F1EA;
+  --text-secondary: #B4C2BA;
   --primary: #8DC6A3;
-  --primary-hover: #A8D7B7;
-  --primary-foreground: #17251B;
-  --border: #39473C;
+  --primary-hover: #A6D7B9;
+  --primary-foreground: #12211B;
+  --accent: #E8A23A;
+  --accent-hover: #F2B252;
+  --accent-foreground: #1A1F1C;
+  --border: #31423B;
   --success: #8FD0A1;
   --warning: #F0C36D;
   --danger: #FF9A90;
-  --focus-ring: #91C9FF;
+  --focus-ring: #E8A23A;
 }
 
 @layer base {

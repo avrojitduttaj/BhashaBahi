@@ -15,7 +15,7 @@ import {
 import { UniversalVoiceAssistant } from "@/components/voice/UniversalVoiceAssistant";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Today's Hisaab", shortLabel: "Hisaab", icon: Home },
+  { href: "/dashboard", label: "Today's Hisaab", shortLabel: "Hisaab", icon: Home },
   { href: "/voice", label: "Voice Counter", shortLabel: "Voice", icon: Mic },
   { href: "/customers", label: "Customers / Khata", shortLabel: "Khata", icon: Users },
   { href: "/stock", label: "Stock", shortLabel: "Stock", icon: Package },
@@ -39,7 +39,7 @@ export function AppShell({
       {/* Desktop Left Sidebar */}
       <aside className="hidden md:flex md:w-64 md:flex-col md:shrink-0 border-r border-[var(--border)] bg-[var(--surface)]">
         <div className="p-5 border-b border-[var(--border)]">
-          <Link href="/" className="flex items-center gap-2.5">
+          <Link href="/dashboard" className="flex items-center gap-2.5">
             <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)]">
               <BookOpen className="h-5 w-5" aria-hidden="true" />
             </span>
@@ -85,7 +85,7 @@ export function AppShell({
 
       {/* Mobile Top Bar */}
       <header className="md:hidden sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-[var(--border)] bg-[var(--surface)]">
-        <Link href="/" className="flex items-center gap-2 min-w-0">
+        <Link href="/dashboard" className="flex items-center gap-2 min-w-0">
           <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)]">
             <BookOpen className="h-4 w-4" aria-hidden="true" />
           </span>
