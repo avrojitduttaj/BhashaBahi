@@ -17,13 +17,10 @@
 | `SESSION_SECRET` | Yes (prod) | HMAC-SHA256 key (>= 32 chars) for signing session cookies |
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` | Docker | PostgreSQL bootstrap superuser (used only by `postgres` container init) |
 | `CONTROL_DB_PASSWORD` / `SHOP_A_DB_PASSWORD` / `SHOP_B_DB_PASSWORD` | Docker | Injected into `docker/postgres/init-multi-db.sh` |
-| `WISPR_FLOW_API_KEY` | Optional | Server-side Wispr Flow Voice Interface API key |
-| `WISPR_FLOW_API_URL` | Optional | Wispr Flow REST endpoint override |
 
 ## 2. Secret Rules & Incident Response
 
 - `.env.example` contains placeholders only.
 - `.env`, `.env.*` (except `.env.example`), `.env.shop-*`, `*.pem`, `*.key`, `*.dump`, `*.sql.gz`, `data/`, and `pgdata/` are excluded in `.gitignore`.
-- No database URL, `SESSION_SECRET`, or `WISPR_FLOW_API_KEY` is ever prefixed with `NEXT_PUBLIC_` or sent to client bundles.
-- Changing `SESSION_SECRET` or `WISPR_FLOW_API_KEY` requires restarting the `app` service.
+- No database URL or `SESSION_SECRET` is ever prefixed with `NEXT_PUBLIC_` or sent to client bundles.
 - **Git History Note:** Initial commit `3d321eb` contained development-only placeholder passwords in `docker-compose.yml` and `init-multi-db.sql`. Removing them from HEAD does not remove them from Git history; if any real credentials were ever committed, rotate them immediately at the database/provider and rewrite history with `git filter-repo`.

@@ -8,12 +8,13 @@
 
 ## 0:20–0:45 — Wispr Flow & Honest Voice Input
 - Navigate to **Voice Counter** (`/voice`).
-- Point out the honest provider status badge (Wispr Flow API if configured, or Wispr Flow Desktop Dictation / Browser Speech Recognition fallback).
-- Demonstrate real live voice capture (either speaking via Wispr Flow API / desktop dictation into the transcript box, or Browser Speech Recognition).
+- Choose **Record a sale** to open the shared command desk with the editable sample utterance.
+- Demonstrate Wispr Flow dictation by focusing the transcript field and dictating with the desktop/mobile Flow shortcut. Explain that the separate mic button is browser speech recognition.
+- Keep the transcript editable and identify the actual input mechanism used in this recording.
 
 ## 0:45–1:25 — Sample Sale & Editable Transcript
 - Speak: *"Ravi ko do atta packet diye, dono ka total 120 rupaye. Ek oil 180 rupaye ka diya. Ravi ne 100 cash diya, baaki udhaar."*
-- Show the editable transcript box, make a quick edit if needed, and click **Interpret Sale**.
+- Review and edit the inserted transcript, then click **Understand**.
 - Show the structured **Sale Review & Confirmation** screen:
   - Customer: Ravi
   - Atta: 2 packets → ₹120

@@ -19,8 +19,7 @@ Prior documentation and `TASKS.md` claimed all 14 implementation tasks (`BB-001`
   - `bhashabahi_control` (Control-plane DB: `users`, `shops`, `shop_memberships`, `shop_db_assignments`, `platform_audit_logs`).
   - `bhashabahi_shop_a` (Sharma Kirana Store) & `bhashabahi_shop_b` (Gupta Provision Store), each with its own schema (`products`, `customers`, `sales`, `sale_items`, `payments`, `credit_ledger_entries`, `stock_movements`, `idempotency_records`, `shop_audit_logs`).
 - **Voice Input:**
-  - `POST /api/voice/transcribe` proxies 16 kHz mono 16-bit PCM WAV base64 audio to Wispr Flow REST API (`https://platform-api.wisprflow.ai/api/v1/dash/api`) when `WISPR_FLOW_API_KEY` is configured.
-  - Browser `SpeechRecognition` / `webkitSpeechRecognition` fallback and editable textarea fallback.
+  - Wispr Flow dictation into the focused editable field, separate browser speech recognition, and manual transcript editing.
 
 ---
 

@@ -15,14 +15,16 @@ test.describe("BhashaBahi End-to-End Workflows & Two-Shop Isolation", () => {
 
     // 2. Navigate to Voice Counter and run sample sale
     await page.getByRole("link", { name: /Voice Counter|Record a Sale/i }).first().click();
-    await expect(page.getByRole("heading", { name: "Voice Counter" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Your shop runs on conversation." })).toBeVisible();
+    await page.getByRole("button", { name: /Record a sale/i }).click();
+    await expect(page.getByRole("heading", { name: "BhashaBahi Voice Assistant" })).toBeVisible();
 
     const sampleUtterance =
       "Ravi ko do atta packet diye, dono ka total 120 rupaye. Ek oil 180 rupaye ka diya. Ravi ne 100 cash diya, baaki udhaar.";
     const textarea = page.locator("textarea");
     await textarea.fill(sampleUtterance);
 
-    await page.getByRole("button", { name: /Bill Banayein|Interpret/i }).click();
+    await page.getByRole("button", { name: /Understand/i }).click();
 
     // 3. Review proposed bill (₹300 total, ₹100 cash, ₹200 udhaar) and confirm
     await expect(page.getByText("₹300").first()).toBeVisible();
@@ -30,7 +32,7 @@ test.describe("BhashaBahi End-to-End Workflows & Two-Shop Isolation", () => {
     await expect(page.getByText("₹200").first()).toBeVisible();
 
     await page.getByRole("button", { name: /Confirm/i }).click();
-    await expect(page.getByText(/Sale Confirmed|Save ho gaya/i).first()).toBeVisible();
+    await expect(page.getByText("Saved Successfully")).toBeVisible();
 
     // 4. Navigate to Customers / Khata and verify Ravi's dues, then record ₹50 repayment
     await page.getByRole("link", { name: /Customers|Khata/i }).first().click();
