@@ -1,35 +1,84 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #F7F7F2;
-  --surface: #FFFFFF;
-  --surface-muted: #EFEFE6;
-  --foreground: #202820;
-  --text-secondary: #586258;
-  --primary: #245B43;
-  --primary-hover: #194631;
+  /* Modern Khata Brand & Structural Tokens */
+  --brand-crimson: #991B1B;
+  --brand-crimson-hover: #7F1D1D;
+  --brand-marigold: #D97706;
+  --brand-marigold-hover: #B45309;
+  --brand-parchment: #FAFAF9;
+  --brand-white: #FFFFFF;
+  --brand-border: #E7E5E4;
+  --brand-charcoal: #1C1917;
+  --brand-stone: #57534E;
+
+  /* Semantic Surface & Text Tokens */
+  --bg: var(--brand-parchment);
+  --surface: var(--brand-white);
+  --surface-muted: #F5F5F4;
+  --foreground: var(--brand-charcoal);
+  --text-secondary: var(--brand-stone);
+  --border: var(--brand-border);
+
+  /* Khata Crimson: strictly for branding, top nav, and primary structural accents */
+  --primary: var(--brand-crimson);
+  --primary-hover: var(--brand-crimson-hover);
   --primary-foreground: #FFFFFF;
-  --border: #D9DED4;
-  --success: #246B45;
-  --warning: #875900;
-  --danger: #B42318;
-  --focus-ring: #2879C7;
+
+  /* Marigold Saffron: primary CTAs, Voice Mic Button & active waveform */
+  --cta: var(--brand-marigold);
+  --cta-hover: var(--brand-marigold-hover);
+  --cta-foreground: #FFFFFF;
+  --accent: var(--brand-marigold);
+  --accent-hover: var(--brand-marigold-hover);
+  --accent-foreground: #FFFFFF;
+
+  /* Strict Semantic Tokens (Money & Ledger Status) */
+  --jama: #15803D;
+  --jama-bg: #DCFCE7;
+  --udhaar: #DC2626;
+  --udhaar-bg: #FEE2E2;
+  --warning: #D97706;
+  --warning-bg: #FEF3C7;
+
+  /* General Status Aliases */
+  --success: var(--jama);
+  --danger: var(--udhaar);
+  --focus-ring: var(--brand-marigold);
+
+  /* Radius & Elevation */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --shadow-card: 0 1px 2px rgba(28, 25, 23, 0.05);
+  --shadow-elevated: 0 10px 25px rgba(28, 25, 23, 0.08);
 }
 
 .dark {
-  --bg: #151B17;
-  --surface: #1D261F;
-  --surface-muted: #263229;
-  --foreground: #F1F4ED;
-  --text-secondary: #B6C2B6;
-  --primary: #8DC6A3;
-  --primary-hover: #A8D7B7;
-  --primary-foreground: #17251B;
-  --border: #39473C;
-  --success: #8FD0A1;
-  --warning: #F0C36D;
-  --danger: #FF9A90;
-  --focus-ring: #91C9FF;
+  --bg: #141210;
+  --surface: #1C1917;
+  --surface-muted: #292524;
+  --foreground: #FAFAF9;
+  --text-secondary: #A8A29E;
+  --border: #3F3A36;
+  --primary: #DC2626;
+  --primary-hover: #EF4444;
+  --primary-foreground: #FFFFFF;
+  --cta: #F59E0B;
+  --cta-hover: #D97706;
+  --cta-foreground: #1C1917;
+  --accent: #F59E0B;
+  --accent-hover: #D97706;
+  --accent-foreground: #1C1917;
+  --jama: #4ADE80;
+  --jama-bg: #14532D;
+  --udhaar: #F87171;
+  --udhaar-bg: #7F1D1D;
+  --warning: #FBBF24;
+  --warning-bg: #78350F;
+  --success: var(--jama);
+  --danger: var(--udhaar);
+  --focus-ring: #F59E0B;
 }
 
 @layer base {
@@ -37,7 +86,7 @@
   body {
     background-color: var(--bg);
     color: var(--foreground);
-    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: var(--font-jakarta), var(--font-noto), Inter, "Noto Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
 
@@ -49,6 +98,23 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+@keyframes khataWaveform {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+    opacity: 0.75;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.waveform-bar {
+  animation: khataWaveform 0.9s ease-in-out infinite;
+  transform-origin: center;
 }
 
 @media (prefers-reduced-motion: reduce) {

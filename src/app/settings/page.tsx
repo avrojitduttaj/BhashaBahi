@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import { LogOut } from "lucide-react";
+import Link from "next/link";
+import { CreditCard, LogOut } from "lucide-react";
 import { AuthenticatedPageShell } from "@/components/layout/AuthenticatedPageShell";
 import { useTheme, type ThemePreference } from "@/components/layout/ThemeProvider";
 
@@ -91,6 +92,22 @@ function SettingsContent({
             </button>
           ))}
         </div>
+      </section>
+
+      {/* Session Info & Sign Out */}
+      <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3">
+        <h2 className="text-base font-bold">Subscription &amp; Billing</h2>
+        <p className="text-xs text-[var(--text-secondary)]">
+          View your 30-day free trial countdown, choose Starter (₹99/mo) or Plus (₹199/mo), and
+          download invoices.
+        </p>
+        <Link
+          href="/settings/billing"
+          className="inline-flex items-center gap-2 rounded-lg bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)] px-4 py-2.5 text-sm font-semibold min-h-[44px]"
+        >
+          <CreditCard className="h-4 w-4" aria-hidden="true" />
+          <span>Manage Subscription &amp; Billing</span>
+        </Link>
       </section>
 
       {/* Session Info & Sign Out */}

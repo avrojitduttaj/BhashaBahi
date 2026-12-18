@@ -76,6 +76,15 @@ export async function initializeAllDatabases(): Promise<void> {
           ('shop_b', 'bhashabahi_shop_b', 'env:SHOP_DB_SECRET_SHOP_B', 1, 'active')
         ON CONFLICT (shop_id) DO NOTHING;
       `);
+
+      // Seed demo subscriptions (30-day free trial records)
+      await controlPool.query(`
+        INSERT INTO subscriptions (id, shop_id, plan_key, status, trial_starts_at, trial_ends_at, provider)
+        VALUES
+          ('sub_demo_a', 'shop_a', 'plus', 'trialing', NOW() - INTERVAL '6 days', NOW() + INTERVAL '24 days', 'none'),
+          ('sub_demo_b', 'shop_b', 'starter', 'trialing', NOW() - INTERVAL '15 days', NOW() + INTERVAL '15 days', 'none')
+        ON CONFLICT (shop_id) DO NOTHING;
+      `);
     }
   } finally {
     await controlPool.end();

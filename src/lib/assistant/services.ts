@@ -190,7 +190,8 @@ export async function queryTransactionsFiltered(
 export async function executeAssistantMutationAtomic(
   pool: Pool,
   userId: string,
-  req: Exclude<AssistantExecuteRequest, { type: "create_sale" }>
+  req: Exclude<AssistantExecuteRequest, { type: "create_sale" }>,
+  options?: { maxActiveProducts?: number | null }
 ) {
   const client = await pool.connect();
   const reqHash = hashReq(req);
@@ -361,6 +362,21 @@ export async function executeAssistantMutationAtomic(
         idempotentReplay: false,
       };
     } else if (req.type === "create_product") {
+      const maxActive = options?.maxActiveProducts ?? null;
+      if (maxActive !== null) {
+        await client.query(`SELECT pg_advisory_xact_lock(hashtext('products_limit'))`);
+        const countRes = await client.query(
+          `SELECT COUNT(*)::int AS cnt FROM products WHERE is_active = TRUE`
+        );
+        const currentCount = Number(countRes.rows[0]?.cnt ?? 0);
+        if (currentCount >= maxActive) {
+          throw new SaleTransactionError(
+            `Starter plan limit of ${maxActive} active products reached. Upgrade to Plus for unlimited products.`,
+            403,
+            "PRODUCT_LIMIT_REACHED"
+          );
+        }
+      }
       const prodId = `prod_${crypto.randomUUID().slice(0, 8)}`;
       const norm = req.name.toLowerCase().trim();
       await client.query(

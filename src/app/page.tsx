@@ -1,264 +1,335 @@
-"use client";
-
-import React, { useCallback, useEffect, useState } from "react";
+import React from "react";
 import Link from "next/link";
-import { AlertTriangle, Mic, RefreshCw } from "lucide-react";
-import { AuthenticatedPageShell } from "@/components/layout/AuthenticatedPageShell";
-import type { DashboardSummary } from "@/lib/db/types";
-import { formatINR } from "@/lib/money/paise";
+import {
+  ArrowRight,
+  Check,
+  Database,
+  Mic,
+  Package,
+  Receipt,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
+import { PublicLayout } from "@/components/ui/PublicLayout";
+import { ProductPreview } from "@/components/ui/ProductPreview";
+import { PLAN_LIST, TRIAL_DAYS, formatPlanPrice } from "@/lib/billing/plans";
 
-function DashboardContent({ shopName }: { shopName: string }) {
-  const [summary, setSummary] = useState<DashboardSummary | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+const CORE_PILLARS = [
+  {
+    icon: Receipt,
+    title: "Daily sales & split payments",
+    description:
+      "Record cash sales, full udhaar, or split payments (part cash, part credit) in seconds with server-verified integer-paise totals.",
+  },
+  {
+    icon: Users,
+    title: "Customer khata & repayments",
+    description:
+      "Track every customer's running udhaar balance, view itemised history, and record repayments separately from daily sales.",
+  },
+  {
+    icon: Package,
+    title: "Stock & low-stock alerts",
+    description:
+      "Every confirmed sale deducts stock automatically. Add stock-in batches and spot items running low before they run out.",
+  },
+  {
+    icon: Database,
+    title: "Isolated per-shop ledger",
+    description:
+      "Each shop's records live in its own isolated PostgreSQL database with atomic transactions and idempotent write protection.",
+  },
+] as const;
 
-  const loadDashboard = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/dashboard", { cache: "no-store" });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error ?? "Could not load Today's Hisaab.");
-        return;
-      }
-      setSummary(data.summary as DashboardSummary);
-    } catch {
-      setError("Network error while loading dashboard.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+const HOME_FAQS = [
+  {
+    q: "Do I have to use voice input to use BhashaBahi?",
+    a: "No. Voice is completely optional. You can always type or edit every entry manually. When you use voice, you see an editable transcript and a bill preview before anything is saved.",
+  },
+  {
+    q: "Will a voice mistake save the wrong amount?",
+    a: "Never silently. BhashaBahi parses your command into a deterministic bill preview and asks you to resolve any unclear item, quantity, or customer before you click Confirm.",
+  },
+  {
+    q: "What happens when the 30-day free trial ends?",
+    a: "You are never charged automatically without confirming a subscription. If you choose not to subscribe, you can still view and export your existing shop records.",
+  },
+] as const;
 
-  useEffect(() => {
-    void loadDashboard();
-    const onUpdated = () => void loadDashboard();
-    window.addEventListener("bhashabahi:data-updated", onUpdated);
-    return () => window.removeEventListener("bhashabahi:data-updated", onUpdated);
-  }, [loadDashboard]);
-
-  const todayStr = new Date().toLocaleDateString("en-IN", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-
+export default function MarketingHomePage() {
   return (
-    <div className="space-y-6">
-      <section className="relative overflow-hidden rounded-[26px] bg-[#123b31] p-5 text-white sm:p-7">
-        <div className="absolute -right-10 -top-24 h-64 w-64 rounded-full border-[34px] border-white/5" aria-hidden="true" />
-        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-          <div className="max-w-xl">
-            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-[#d9f5b8]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#b7e879]" /> Shop pulse · {todayStr}
-            </div>
-            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Good business starts with a clear hisaab.</h1>
-            <p className="mt-2 text-sm leading-6 text-white/70">Your sales, collections, dues, and stock at a glance. Record the next update by speaking naturally.</p>
-          </div>
-          <Link href="/voice" className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#c6f17e] px-4 py-2.5 text-sm font-bold text-[#153a2d] transition hover:bg-[#d5f69a]">
-            <Mic className="h-4 w-4" aria-hidden="true" /> Open the counter
-          </Link>
-        </div>
-      </section>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-xl font-bold tracking-tight">Today&apos;s Hisaab</h2>
-          <p className="text-sm text-[var(--text-secondary)]">{shopName}</p>
-        </div>
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => void loadDashboard()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-muted)] px-3 py-2.5 text-sm font-medium min-h-[44px]"
-          >
-            <RefreshCw className="h-4 w-4" aria-hidden="true" />
-            <span>Refresh</span>
-          </button>
-          <Link
-            href="/voice"
-            className="inline-flex items-center gap-2 rounded-lg bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)] px-4 py-2.5 text-sm font-semibold min-h-[44px]"
-          >
-            <Mic className="h-4 w-4" aria-hidden="true" />
-            <span>Record a Sale</span>
-          </Link>
-        </div>
-      </div>
-
-      {loading && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {[1, 2, 3, 4, 5].map((i) => (
-            <div
-              key={i}
-              className="h-24 rounded-xl border border-[var(--border)] bg-[var(--surface)] animate-pulse"
-            />
-          ))}
-        </div>
-      )}
-
-      {error && (
-        <div
-          role="alert"
-          className="rounded-xl border border-[var(--danger)] bg-[var(--surface)] p-4 text-sm text-[var(--danger)] flex items-center justify-between gap-3"
-        >
-          <span>{error}</span>
-          <button
-            type="button"
-            onClick={() => void loadDashboard()}
-            className="rounded-lg border border-[var(--danger)] px-3 py-1.5 text-xs font-semibold"
-          >
-            Retry
-          </button>
-        </div>
-      )}
-
-      {!loading && !error && summary && (
-        <>
-          {/* Distinct financial metrics */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-              <div className="text-xs font-medium text-[var(--text-secondary)]">Today&apos;s Sales</div>
-              <div className="mt-1 text-2xl font-bold tabular-nums">
-                {formatINR(summary.salesTotalPaise)}
-              </div>
-              <div className="mt-1 text-xs text-[var(--text-secondary)]">Confirmed bills today</div>
+    <PublicLayout>
+      {/* Hero Section */}
+      <section className="border-b border-[var(--border)] bg-[var(--bg)]">
+        <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-4 py-12 sm:px-6 md:py-16 lg:grid-cols-12">
+          <div className="space-y-6 lg:col-span-6">
+            <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs font-semibold text-[var(--primary)]">
+              <span className="h-2 w-2 rounded-full bg-[var(--accent)]" aria-hidden="true" />
+              <span>Built for Indian kirana &amp; retail counters</span>
             </div>
 
-            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-              <div className="text-xs font-medium text-[var(--text-secondary)]">
-                Cash Received from Sales
-              </div>
-              <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--success)]">
-                {formatINR(summary.cashFromSalesPaise)}
-              </div>
-              <div className="mt-1 text-xs text-[var(--text-secondary)]">Allocated to today&apos;s bills</div>
-            </div>
+            <h1 className="text-3xl font-bold tracking-tight text-[var(--foreground)] sm:text-4xl lg:text-5xl">
+              Your shop&apos;s hisaab, without the headache.
+            </h1>
 
-            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-              <div className="text-xs font-medium text-[var(--text-secondary)]">
-                Credit Created Today
-              </div>
-              <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--warning)]">
-                {formatINR(summary.creditCreatedPaise)}
-              </div>
-              <div className="mt-1 text-xs text-[var(--text-secondary)]">New udhaar added</div>
-            </div>
+            <p className="text-base leading-relaxed text-[var(--text-secondary)] sm:text-lg">
+              Keep track of daily sales, customer udhaar, cash and credit payments, and shop
+              inventory in one calm, reliable register. Speak in Hindi, Hinglish, or English—or type
+              it in—and confirm every bill before it hits your ledger.
+            </p>
 
-            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-              <div className="text-xs font-medium text-[var(--text-secondary)]">
-                Repayments Received
-              </div>
-              <div className="mt-1 text-2xl font-bold tabular-nums">
-                {formatINR(summary.repaymentsReceivedPaise)}
-              </div>
-              <div className="mt-1 text-xs text-[var(--text-secondary)]">Separate from sales</div>
-            </div>
-
-            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-              <div className="text-xs font-medium text-[var(--text-secondary)]">
-                Total Outstanding Dues
-              </div>
-              <div className="mt-1 text-2xl font-bold tabular-nums">
-                {formatINR(summary.totalOutstandingDuesPaise)}
-              </div>
-              <div className="mt-1 text-xs text-[var(--text-secondary)]">All customer khata</div>
-            </div>
-
-            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-              <div className="text-xs font-medium text-[var(--text-secondary)]">Low Stock Items</div>
-              <div className="mt-1 text-2xl font-bold tabular-nums">
-                {summary.lowStockCount}
-              </div>
-              <div className="mt-1 text-xs text-[var(--text-secondary)]">
-                <Link href="/stock" className="text-[var(--primary)] hover:underline">
-                  View inventory →
-                </Link>
-              </div>
-            </div>
-          </div>
-
-          {/* Low Stock Alert Strip */}
-          {summary.lowStockProducts.length > 0 && (
-            <section className="rounded-xl border border-[var(--warning)] bg-[var(--surface)] p-4 space-y-2">
-              <div className="flex items-center gap-2 text-sm font-semibold text-[var(--warning)]">
-                <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Low Stock Attention</span>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {summary.lowStockProducts.map((p) => (
-                  <span
-                    key={p.id}
-                    className="rounded-md bg-[var(--surface-muted)] px-2.5 py-1 text-xs font-medium"
-                  >
-                    {p.name}: {p.stockQuantity} {p.unit} left
-                  </span>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {/* Recent Transactions */}
-          <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold">Recent Transactions</h2>
-              <Link href="/transactions" className="text-xs font-semibold text-[var(--primary)] hover:underline">
-                View all →
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <Link
+                href="/signup"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--cta)] hover:bg-[var(--cta-hover)] text-[var(--cta-foreground)] px-6 py-3.5 text-sm font-bold min-h-[48px] transition-colors shadow-sm"
+              >
+                <span>Start free trial</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+              <Link
+                href="/demo"
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-muted)] text-[var(--foreground)] px-6 py-3.5 text-sm font-semibold min-h-[48px] transition-colors"
+              >
+                <span>Explore the demo</span>
               </Link>
             </div>
 
-            {summary.recentSales.length === 0 ? (
-              <div className="rounded-lg bg-[var(--surface-muted)] p-6 text-center space-y-3">
-                <p className="text-sm text-[var(--text-secondary)]">
-                  Abhi koi sale record nahi hui hai.
+            <p className="text-xs text-[var(--text-secondary)]">
+              {TRIAL_DAYS}-day free trial &middot; No card required to start &middot; Cancel anytime
+            </p>
+          </div>
+
+          <div className="lg:col-span-6">
+            <ProductPreview />
+          </div>
+        </div>
+      </section>
+
+      {/* Core Benefits */}
+      <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+        <div className="max-w-2xl space-y-2">
+          <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
+            Everything your daily counter actually needs
+          </h2>
+          <p className="text-sm text-[var(--text-secondary)] sm:text-base">
+            No bloated accounting jargon. Just the four numbers and workflows every shopkeeper checks
+            at the end of the day.
+          </p>
+        </div>
+
+        <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {CORE_PILLARS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.title}
+                className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-[var(--shadow-card)] space-y-3"
+              >
+                <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--surface-muted)] text-[var(--primary)]">
+                  <Icon className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <h3 className="text-base font-bold">{item.title}</h3>
+                <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+                  {item.description}
                 </p>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Simple 3-Step Explanation */}
+      <section className="border-y border-[var(--border)] bg-[var(--surface)]">
+        <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+          <div className="max-w-2xl space-y-2">
+            <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
+              How a sale is recorded in 3 steps
+            </h2>
+            <p className="text-sm text-[var(--text-secondary)] sm:text-base">
+              Designed so busy counters stay fast without sacrificing accuracy.
+            </p>
+          </div>
+
+          <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-3">
+            {[
+              {
+                step: "1",
+                title: "Speak or type the sale",
+                body: "Dictate naturally in Hindi, Hinglish, or English, or type directly into the counter box. Edit the transcript anytime.",
+              },
+              {
+                step: "2",
+                title: "Check the bill preview",
+                body: "BhashaBahi matches your shop's products and customers, calculates exact totals in paise, and highlights any ambiguity.",
+              },
+              {
+                step: "3",
+                title: "Confirm to update everything",
+                body: "One click commits the sale, cash received, customer udhaar balance, and stock deduction together in a single transaction.",
+              },
+            ].map((s) => (
+              <div
+                key={s.step}
+                className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-6 space-y-3"
+              >
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[var(--primary)] text-sm font-bold text-[var(--primary-foreground)]">
+                  {s.step}
+                </span>
+                <h3 className="text-lg font-bold">{s.title}</h3>
+                <p className="text-sm leading-relaxed text-[var(--text-secondary)]">{s.body}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Honest Voice Explanation */}
+      <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)]/60 p-6 sm:p-10 grid grid-cols-1 gap-8 lg:grid-cols-12 items-center">
+          <div className="lg:col-span-7 space-y-4">
+            <div className="inline-flex items-center gap-2 rounded-full bg-[var(--surface)] px-3 py-1 text-xs font-semibold text-[var(--primary)] border border-[var(--border)]">
+              <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Honest voice-assisted workflow</span>
+            </div>
+            <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
+              Voice is a helper, not a black box.
+            </h2>
+            <p className="text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
+              Shop counters are noisy, and speech recognition is never 100% perfect. That is why
+              BhashaBahi never writes to your khata directly from raw audio. Every spoken command
+              becomes an editable transcript first, followed by a clear bill preview you must
+              explicitly confirm.
+            </p>
+            <ul className="space-y-2 text-sm text-[var(--foreground)]">
+              <li className="flex items-start gap-2">
+                <Check className="h-4 w-4 mt-0.5 text-[var(--success)] shrink-0" aria-hidden="true" />
+                <span>Works with browser speech recognition, OS dictation, or manual typing.</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <Check className="h-4 w-4 mt-0.5 text-[var(--success)] shrink-0" aria-hidden="true" />
+                <span>Asks for clarification if a product name, quantity, or customer is unclear.</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <Check className="h-4 w-4 mt-0.5 text-[var(--success)] shrink-0" aria-hidden="true" />
+                <span>Every confirmed transaction gets a unique reference ID and audit log.</span>
+              </li>
+            </ul>
+          </div>
+
+          <div className="lg:col-span-5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3">
+            <div className="flex items-center gap-2 text-sm font-bold text-[var(--primary)]">
+              <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+              <span>What we guarantee</span>
+            </div>
+            <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+              Reliable bookkeeping is the core product. Whether you speak in Hinglish or type with
+              two thumbs on a busy evening, your numbers reconcile to the exact paisa.
+            </p>
+            <div className="pt-2">
+              <Link
+                href="/demo"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--primary)] hover:underline"
+              >
+                <span>Try the interactive demo</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Pricing Preview */}
+      <section className="border-t border-[var(--border)] bg-[var(--surface)]">
+        <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 space-y-8">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div className="space-y-2">
+              <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
+                Simple, transparent pricing
+              </h2>
+              <p className="text-sm text-[var(--text-secondary)] sm:text-base">
+                Start with a {TRIAL_DAYS}-day free trial. Pick a plan only when you are ready.
+              </p>
+            </div>
+            <Link
+              href="/pricing"
+              className="text-sm font-semibold text-[var(--primary)] hover:underline"
+            >
+              Compare full plans →
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+            {PLAN_LIST.map((plan) => (
+              <div
+                key={plan.key}
+                className={`rounded-2xl border p-6 space-y-5 ${
+                  plan.highlighted
+                    ? "border-[var(--primary)] bg-[var(--bg)] shadow-[var(--shadow-elevated)]"
+                    : "border-[var(--border)] bg-[var(--surface)]"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h3 className="text-lg font-bold">{plan.name}</h3>
+                    <p className="text-xs text-[var(--text-secondary)]">{plan.tagline}</p>
+                  </div>
+                  {plan.highlighted && (
+                    <span className="rounded-full bg-[var(--accent)] px-2.5 py-0.5 text-xs font-bold text-[var(--accent-foreground)]">
+                      Most Flexible
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-baseline gap-1">
+                  <span className="text-3xl font-bold tabular-nums">{formatPlanPrice(plan)}</span>
+                </div>
+
+                <ul className="space-y-2 text-sm">
+                  {plan.features.slice(0, 4).map((f) => (
+                    <li key={f} className="flex items-start gap-2">
+                      <Check className="h-4 w-4 mt-0.5 text-[var(--success)] shrink-0" aria-hidden="true" />
+                      <span>{f}</span>
+                    </li>
+                  ))}
+                </ul>
+
                 <Link
-                  href="/voice"
-                  className="inline-flex items-center gap-2 rounded-lg bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)] px-4 py-2.5 text-sm font-semibold min-h-[44px]"
+                  href={`/signup?plan=${plan.key}`}
+                  className={`block w-full rounded-xl px-4 py-3 text-center text-sm font-semibold min-h-[44px] transition-colors ${
+                    plan.highlighted
+                      ? "bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)]"
+                      : "border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-muted)] text-[var(--foreground)]"
+                  }`}
                 >
-                  <Mic className="h-4 w-4" aria-hidden="true" />
-                  <span>Record First Sale</span>
+                  Start {TRIAL_DAYS}-day free trial
                 </Link>
               </div>
-            ) : (
-              <div className="divide-y divide-[var(--border)]">
-                {summary.recentSales.map((sale) => (
-                  <div key={sale.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
-                    <div>
-                      <div className="text-sm font-semibold">
-                        {sale.customerName ?? "Walk-in Customer"} ·{" "}
-                        <span className="font-mono text-xs text-[var(--text-secondary)]">
-                          {sale.referenceCode}
-                        </span>
-                      </div>
-                      <div className="text-xs text-[var(--text-secondary)]">
-                        {sale.items.map((i) => `${i.productNameSnapshot} × ${i.quantity}`).join(", ")} ·{" "}
-                        {new Date(sale.createdAt).toLocaleTimeString("en-IN", {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </div>
-                    </div>
-                    <div className="text-left sm:text-right">
-                      <div className="text-sm font-bold tabular-nums">{formatINR(sale.billTotalPaise)}</div>
-                      <div className="text-xs text-[var(--text-secondary)] tabular-nums">
-                        Cash {formatINR(sale.cashReceivedPaise)} · Udhaar {formatINR(sale.creditCreatedPaise)}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        </>
-      )}
-    </div>
-  );
-}
+            ))}
+          </div>
+        </div>
+      </section>
 
-export default function HomePage() {
-  return (
-    <AuthenticatedPageShell>
-      {({ shopName }) => <DashboardContent shopName={shopName} />}
-    </AuthenticatedPageShell>
+      {/* FAQ Preview */}
+      <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6 space-y-6">
+        <div className="flex items-center justify-between">
+          <h2 className="text-2xl font-bold tracking-tight">Common questions</h2>
+          <Link href="/faq" className="text-sm font-semibold text-[var(--primary)] hover:underline">
+            All FAQs →
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {HOME_FAQS.map((faq) => (
+            <div
+              key={faq.q}
+              className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-2"
+            >
+              <h3 className="text-sm font-bold">{faq.q}</h3>
+              <p className="text-sm leading-relaxed text-[var(--text-secondary)]">{faq.a}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+    </PublicLayout>
   );
 }

@@ -53,3 +53,90 @@ CREATE TABLE IF NOT EXISTS platform_audit_logs (
 
 CREATE INDEX IF NOT EXISTS idx_memberships_user_shop ON shop_memberships(user_id, shop_id);
 CREATE INDEX IF NOT EXISTS idx_audit_shop_created ON platform_audit_logs(shop_id, created_at DESC);
+
+-- SaaS Subscriptions (Control-Plane Only)
+CREATE TABLE IF NOT EXISTS subscriptions (
+  id TEXT PRIMARY KEY,
+  shop_id TEXT NOT NULL UNIQUE REFERENCES shops(id) ON DELETE CASCADE,
+  plan_key TEXT NOT NULL CHECK (plan_key IN ('starter', 'plus')),
+  pending_plan_key TEXT CHECK (pending_plan_key IN ('starter', 'plus')),
+  status TEXT NOT NULL CHECK (status IN ('trialing', 'authenticated', 'active', 'past_due', 'cancelled', 'expired')),
+  ended_from_trial BOOLEAN NOT NULL DEFAULT FALSE,
+  trial_starts_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  trial_ends_at TIMESTAMPTZ NOT NULL,
+  current_period_start TIMESTAMPTZ,
+  current_period_end TIMESTAMPTZ,
+  cancel_at_period_end BOOLEAN NOT NULL DEFAULT FALSE,
+  cancelled_at TIMESTAMPTZ,
+  last_provider_event_at TIMESTAMPTZ,
+  provider TEXT NOT NULL DEFAULT 'none' CHECK (provider IN ('none', 'razorpay', 'dev_mock')),
+  provider_customer_id TEXT,
+  provider_subscription_id TEXT UNIQUE,
+  provider_plan_id TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Webhook Idempotency & Audit Log
+CREATE TABLE IF NOT EXISTS billing_events (
+  id TEXT PRIMARY KEY,
+  provider TEXT NOT NULL,
+  event_id TEXT NOT NULL UNIQUE,
+  event_type TEXT NOT NULL,
+  subscription_id TEXT REFERENCES subscriptions(id) ON DELETE SET NULL,
+  payload_hash TEXT NOT NULL,
+  processing_status TEXT NOT NULL CHECK (processing_status IN ('processed', 'ignored', 'failed')),
+  error_detail TEXT,
+  received_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Server-Recorded Billing Invoices (all amounts in integer paise)
+CREATE TABLE IF NOT EXISTS billing_invoices (
+  id TEXT PRIMARY KEY,
+  shop_id TEXT NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+  subscription_id TEXT NOT NULL REFERENCES subscriptions(id) ON DELETE CASCADE,
+  provider_payment_id TEXT UNIQUE,
+  provider_invoice_id TEXT,
+  amount_paise INTEGER NOT NULL CHECK (amount_paise >= 0),
+  currency TEXT NOT NULL DEFAULT 'INR',
+  status TEXT NOT NULL CHECK (status IN ('paid', 'failed', 'refunded', 'pending')),
+  invoice_url TEXT,
+  paid_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Support / Contact Form Submissions
+CREATE TABLE IF NOT EXISTS contact_inquiries (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  shop_name TEXT,
+  topic TEXT NOT NULL,
+  message TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Idempotent Trial & Billing Notification Log
+CREATE TABLE IF NOT EXISTS notification_logs (
+  id TEXT PRIMARY KEY,
+  shop_id TEXT NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+  notification_key TEXT NOT NULL UNIQUE,
+  channel TEXT NOT NULL DEFAULT 'email',
+  status TEXT NOT NULL CHECK (status IN ('queued', 'sent', 'skipped')),
+  sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_subscriptions_status_trial ON subscriptions(status, trial_ends_at);
+CREATE INDEX IF NOT EXISTS idx_invoices_shop_created ON billing_invoices(shop_id, created_at DESC);
+
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS pending_plan_key TEXT CHECK (pending_plan_key IN ('starter', 'plus'));
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS ended_from_trial BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS last_provider_event_at TIMESTAMPTZ;
+
+-- Idempotent backfill for any existing active non-demo shops missing a subscription row
+INSERT INTO subscriptions (id, shop_id, plan_key, status, trial_starts_at, trial_ends_at, provider)
+SELECT 'sub_' || s.id, s.id, 'starter', 'trialing', NOW(), NOW() + INTERVAL '30 days', 'none'
+FROM shops s
+LEFT JOIN subscriptions sub ON sub.shop_id = s.id
+WHERE sub.id IS NULL AND s.status = 'active'
+ON CONFLICT (shop_id) DO NOTHING;
